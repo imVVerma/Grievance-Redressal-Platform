@@ -49,7 +49,9 @@ export function TrackResult({ submission }) {
             return (
               <li
                 key={`${entry.changed_at}-${entry.type ?? "status"}-${index}`}
-                className={`timeline-entry ${isReassignment ? "reassignment" : "status"}`}
+                className={`timeline-entry ${
+                  isReassignment ? "reassignment" : `status status-${entry.new_status}`
+                }`}
               >
                 <div className="timeline-entry-head">
                   {isReassignment ? (

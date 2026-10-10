@@ -4,17 +4,20 @@
 // `next` is the only status a submission may move to from this one. The list
 // view reads it directly, so the UI can never offer a skip or a backward step;
 // the backend enforces the same order independently.
+//
+// Colour is not here: it is a theme concern and lives as a token in index.css,
+// bound by the `status-<value>` class added where a status is rendered.
 const STATUS_META = {
-  submitted: { label: "Submitted", color: "#6b7280", next: "acknowledged" },
-  acknowledged: { label: "Acknowledged", color: "#2563eb", next: "in_progress" },
-  in_progress: { label: "In progress", color: "#b45309", next: "pending_council_review" },
-  pending_council_review: { label: "Pending council review", color: "#7c3aed", next: "resolved" },
-  resolved: { label: "Resolved", color: "#15803d", next: "closed" },
-  closed: { label: "Closed", color: "#374151", next: null },
+  submitted: { label: "Submitted", next: "acknowledged" },
+  acknowledged: { label: "Acknowledged", next: "in_progress" },
+  in_progress: { label: "In progress", next: "pending_council_review" },
+  pending_council_review: { label: "Pending council review", next: "resolved" },
+  resolved: { label: "Resolved", next: "closed" },
+  closed: { label: "Closed", next: null },
 };
 
 export function statusMeta(status) {
-  return STATUS_META[status] ?? { label: status, color: "#6b7280", next: null };
+  return STATUS_META[status] ?? { label: status, next: null };
 }
 
 export function labelForStatus(status) {

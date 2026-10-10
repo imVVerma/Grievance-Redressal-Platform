@@ -1,6 +1,7 @@
 /* ===========================================================================
    Grievance Redressal — application surfaces.
-   Every colour here resolves to a token in index.css.
+   Light, flat, institutional. Every colour here resolves to a token in
+   index.css; no literals live in this file.
    =========================================================================== */
 
 .app {
@@ -23,24 +24,20 @@
   gap: 24px;
   flex-wrap: wrap;
   margin-bottom: 36px;
-  background: var(--glass-bg);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid var(--glass-border);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
   padding: 20px 28px;
   border-radius: var(--radius);
-  box-shadow: var(--card-shadow);
+  box-shadow: var(--shadow-card);
 }
 
-/* An institutional masthead reads as a solid, authoritative wordmark. The
-   gradient-filled heading this replaces was the main "startup" tell. */
 .app-header h1 {
   font-size: 1.55rem;
   font-weight: 700;
   letter-spacing: -0.015em;
   line-height: 1.2;
   margin: 0;
-  color: var(--text-main);
+  color: var(--text-heading);
 }
 
 .app-header-eyebrow {
@@ -49,7 +46,7 @@
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--secondary);
+  color: var(--accent);
   margin-bottom: 6px;
 }
 
@@ -67,30 +64,29 @@
 }
 
 .app-header nav button {
-  border: 1px solid var(--glass-border);
-  background: rgba(0, 0, 0, 0.2);
+  border: 1px solid var(--color-border-control);
+  background: var(--color-input);
   padding: 10px 20px;
   font-size: 0.925rem;
   font-family: inherit;
   font-weight: 500;
-  color: var(--text-muted);
+  color: var(--text-main);
   cursor: pointer;
-  border-radius: var(--radius-sm);
-  transition: background var(--transition), color var(--transition),
-    border-color var(--transition), box-shadow var(--transition);
+  border-radius: var(--radius);
+  transition: background-color var(--transition), color var(--transition),
+    border-color var(--transition);
 }
 
 .app-header nav button:hover {
-  background: var(--glass-bg-hover);
-  border-color: rgba(0, 160, 180, 0.35);
-  color: var(--text-main);
+  background: var(--color-teal-wash);
+  border-color: var(--primary);
+  color: var(--primary-hover);
 }
 
 .app-header nav button.active {
-  background: var(--accent-gradient);
-  color: #fff;
-  border-color: transparent;
-  box-shadow: var(--accent-shadow);
+  background: var(--primary);
+  color: var(--color-white);
+  border-color: var(--primary);
 }
 
 /* Holds the tab bar and the staff-session indicator as a single right-aligned
@@ -110,23 +106,15 @@
   display: flex;
   flex-direction: column;
   gap: 22px;
-  background: var(--glass-bg);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: var(--color-surface);
   padding: 34px;
   border-radius: var(--radius);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--card-shadow);
-  animation: slideUp 0.5s var(--ease);
-}
-
-@keyframes slideUp {
-  from { opacity: 0; transform: translateY(20px); }
-  to { opacity: 1; transform: translateY(0); }
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-card);
 }
 
 /* Radio pair rendered as a segmented control rather than two loose inputs
-   floating on the glass. Shrinks to fit its content so it does not read as a
+   floating on the surface. Shrinks to fit its content so it does not read as a
    full-width text field. */
 .field-row {
   display: flex;
@@ -135,8 +123,8 @@
   align-self: flex-start;
   max-width: 100%;
   padding: 6px;
-  background: var(--surface-input);
-  border: 1px solid var(--glass-border);
+  background: var(--color-input);
+  border: 1px solid var(--color-border-control);
   border-radius: var(--radius);
 }
 
@@ -145,20 +133,20 @@
   align-items: center;
   gap: 10px;
   padding: 10px 18px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-label);
   cursor: pointer;
   font-weight: 500;
   font-size: 0.925rem;
-  color: var(--text-muted);
+  color: var(--text-main);
   white-space: nowrap;
   user-select: none;
-  transition: background var(--transition), color var(--transition),
-    box-shadow var(--transition);
+  transition: background-color var(--transition), color var(--transition),
+    border-color var(--transition);
 }
 
 .field-row label:hover {
-  background: rgba(255, 255, 255, 0.05);
-  color: var(--text-main);
+  background: var(--color-teal-wash);
+  color: var(--primary-hover);
 }
 
 /* The selected segment fills with teal. :has() is the only way to style a
@@ -166,10 +154,9 @@
    is unsupported the segment simply stays unhighlighted, which is a safe
    fallback. */
 .field-row label:has(input:checked) {
-  background: rgba(0, 120, 120, 0.32);
-  color: var(--text-main);
+  background: var(--primary);
+  color: var(--color-white);
   font-weight: 600;
-  box-shadow: inset 0 0 0 1px rgba(0, 160, 180, 0.4);
 }
 
 .field-row input[type="radio"] {
@@ -177,7 +164,7 @@
   height: 16px;
   margin: 0;
   flex-shrink: 0;
-  accent-color: var(--secondary);
+  accent-color: var(--color-white);
 }
 
 .field {
@@ -185,8 +172,8 @@
   flex-direction: column;
   gap: 8px;
   font-size: 0.9rem;
-  font-weight: 500;
-  color: var(--text-muted);
+  font-weight: 600;
+  color: var(--text-main);
 }
 
 /* One padding/height rule for every control. `select` is pinned to the same
@@ -198,21 +185,20 @@
 .status-reason-input,
 .list-controls select {
   width: 100%;
-  background: var(--surface-input);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--control-radius);
+  background: var(--color-input);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius);
   font-size: 0.975rem;
   font-family: inherit;
   color: var(--text-main);
-  transition: border-color var(--transition), box-shadow var(--transition),
-    background var(--transition);
+  transition: border-color var(--transition), background-color var(--transition);
 }
 
 .field input[type="text"],
 .field select,
 .list-controls select {
   min-height: var(--control-height);
-  padding: var(--control-padding);
+  padding: 0 16px;
 }
 
 .field textarea {
@@ -233,14 +219,11 @@
 .field textarea:focus,
 .status-reason-input:focus,
 .list-controls select:focus {
-  outline: none;
-  border-color: var(--secondary);
-  box-shadow: var(--focus-ring);
-  background: var(--surface-input-focus);
+  border-color: var(--primary);
 }
 
 .field select option {
-  background: var(--bg-color);
+  background: var(--color-input);
   color: var(--text-main);
 }
 
@@ -271,19 +254,19 @@
   align-items: center;
   gap: 12px;
   padding: 16px 20px;
-  background: rgba(0, 0, 0, 0.2);
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--glass-border);
+  background: var(--color-input);
+  border-radius: var(--radius);
+  border: 1px solid var(--color-border-control);
   cursor: pointer;
   font-weight: 500;
   font-size: 0.95rem;
   color: var(--text-main);
-  transition: background var(--transition), border-color var(--transition);
+  transition: background-color var(--transition), border-color var(--transition);
 }
 
 .checkbox-field:hover {
-  background: var(--glass-bg-hover);
-  border-color: rgba(0, 160, 180, 0.35);
+  background: var(--color-teal-wash);
+  border-color: var(--primary);
 }
 
 .checkbox-field input[type="checkbox"] {
@@ -308,25 +291,24 @@
   font-family: inherit;
   font-size: 0.95rem;
   font-weight: 600;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius);
   cursor: pointer;
-  transition: transform var(--transition), box-shadow var(--transition),
-    background var(--transition), border-color var(--transition);
+  transition: background-color var(--transition), color var(--transition),
+    border-color var(--transition);
 }
 
 .submission-form button[type="submit"] {
   align-self: flex-start;
-  background: var(--accent-gradient);
-  color: #fff;
-  border: 1px solid transparent;
+  background: var(--primary);
+  color: var(--color-white);
+  border: 1px solid var(--primary);
   padding: 0 30px;
   min-height: 46px;
-  box-shadow: var(--accent-shadow);
 }
 
 .submission-form button[type="submit"]:hover:not([disabled]) {
-  transform: translateY(-1px);
-  box-shadow: var(--accent-shadow-hover);
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
 }
 
 .submission-form button[disabled],
@@ -334,44 +316,42 @@
 .redaction-preview-actions button:disabled {
   opacity: 0.55;
   cursor: not-allowed;
-  transform: none;
-  box-shadow: none;
 }
 
 /* --- Feedback surfaces --------------------------------------------------- */
 
 .form-error {
-  color: #fda4af;
+  color: var(--color-error);
   font-size: 0.925rem;
   line-height: 1.5;
   padding: 12px 16px;
-  background: rgba(244, 63, 94, 0.12);
-  border-radius: var(--radius-sm);
-  border: 1px solid rgba(244, 63, 94, 0.32);
-  border-left: 3px solid var(--danger);
+  background: var(--color-error-bg);
+  border-radius: var(--radius);
+  border: 1px solid var(--color-error-line);
+  border-left: 3px solid var(--color-error);
   margin: 0;
 }
 
 .list-feedback {
   margin: 0 0 18px;
   padding: 12px 16px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius);
   font-size: 0.925rem;
   line-height: 1.5;
 }
 
 .list-feedback.success {
-  color: #6ee7b7;
-  background: rgba(16, 185, 129, 0.12);
-  border: 1px solid rgba(16, 185, 129, 0.3);
-  border-left: 3px solid var(--success);
+  color: var(--color-success);
+  background: var(--color-success-bg);
+  border: 1px solid var(--color-success-line);
+  border-left: 3px solid var(--color-success);
 }
 
 .list-feedback.error {
-  color: #fda4af;
-  background: rgba(244, 63, 94, 0.12);
-  border: 1px solid rgba(244, 63, 94, 0.3);
-  border-left: 3px solid var(--danger);
+  color: var(--color-error);
+  background: var(--color-error-bg);
+  border: 1px solid var(--color-error-line);
+  border-left: 3px solid var(--color-error);
 }
 
 .loading-state {
@@ -380,8 +360,8 @@
   text-align: center;
   color: var(--text-muted);
   font-size: 0.925rem;
-  background: var(--glass-bg);
-  border: 1px solid var(--glass-border);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius);
 }
 
@@ -389,25 +369,49 @@
   color: var(--text-muted);
   text-align: center;
   padding: 48px 24px;
-  background: var(--glass-bg);
+  background: var(--color-surface);
   border-radius: var(--radius);
-  border: 1px dashed var(--glass-border);
+  border: 1px dashed var(--color-border);
   line-height: 1.6;
 }
 
 /* --- Status badge -------------------------------------------------------- */
 
-/* The background colour is still set inline from statuses.js, since it is
-   per-status data rather than a theme decision. */
+/* Colour is a function of status and lives in index.css as a token; the class
+   here only binds the element to it. */
 .status-badge {
   display: inline-block;
   flex-shrink: 0;
   padding: 4px 12px;
-  border-radius: 999px;
+  border-radius: var(--radius-label);
   font-size: 0.72rem;
   font-weight: 600;
   letter-spacing: 0.03em;
-  color: #fff;
+  color: var(--color-white);
+  white-space: nowrap;
+}
+
+.status-submitted { background-color: var(--status-submitted); }
+.status-acknowledged { background-color: var(--status-acknowledged); }
+.status-in_progress { background-color: var(--status-in_progress); }
+.status-pending_council_review { background-color: var(--status-pending_council_review); }
+.status-resolved { background-color: var(--status-resolved); }
+.status-closed { background-color: var(--status-closed); }
+
+/* Explains why a staff member is looking at a row the public cannot see.
+   Outlined rather than filled, so it reads as an annotation next to the
+   status label instead of competing with it. */
+.visibility-badge {
+  display: inline-block;
+  flex-shrink: 0;
+  padding: 3px 10px;
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-label);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  background: transparent;
   white-space: nowrap;
 }
 
@@ -442,30 +446,18 @@
   gap: 16px;
 }
 
-/* Same glass recipe as the header, form and track result — including the card
-   shadow, which this surface was previously missing. */
 .list-item {
-  background: var(--glass-bg);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid var(--glass-border);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius);
   padding: 24px;
-  box-shadow: var(--card-shadow);
-  transition: transform var(--transition), background var(--transition),
-    border-color var(--transition), box-shadow var(--transition);
-  animation: slideUp 0.5s var(--ease) backwards;
+  box-shadow: var(--shadow-card);
+  transition: background-color var(--transition), border-color var(--transition);
 }
 
-.list-item:nth-child(2) { animation-delay: 0.1s; }
-.list-item:nth-child(3) { animation-delay: 0.2s; }
-.list-item:nth-child(4) { animation-delay: 0.3s; }
-
 .list-item:hover {
-  transform: translateY(-2px);
-  background: var(--glass-bg-hover);
-  border-color: rgba(0, 160, 180, 0.3);
-  box-shadow: 0 14px 36px 0 rgba(0, 0, 0, 0.45);
+  background: var(--color-white);
+  border-color: var(--color-border-control);
 }
 
 .list-item-header {
@@ -480,7 +472,7 @@
   font-weight: 600;
   font-size: 1.15rem;
   line-height: 1.4;
-  color: var(--text-main);
+  color: var(--text-heading);
 }
 
 .list-item-description {
@@ -495,16 +487,16 @@
   display: inline-block;
   font-size: 0.8rem;
   font-weight: 500;
-  color: var(--text-muted);
+  color: var(--text-main);
   margin: 0 0 16px 0;
-  background: rgba(0, 0, 0, 0.25);
-  border: 1px solid var(--glass-border);
-  border-radius: 999px;
+  background: var(--color-page);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-label);
   padding: 5px 12px;
 }
 
 .list-item-location strong {
-  color: var(--text-main);
+  color: var(--text-heading);
   font-weight: 600;
 }
 
@@ -516,7 +508,7 @@
   font-size: 0.8rem;
   font-weight: 500;
   color: var(--text-muted);
-  border-top: 1px solid var(--glass-border);
+  border-top: 1px solid var(--color-border);
   padding-top: 14px;
 }
 
@@ -535,7 +527,7 @@
   align-items: center;
   margin-top: 16px;
   padding-top: 16px;
-  border-top: 1px solid var(--glass-border);
+  border-top: 1px solid var(--color-border);
 }
 
 .status-reason-input {
@@ -548,24 +540,22 @@
 
 .status-action {
   flex-shrink: 0;
-  background: var(--accent-gradient);
-  color: #fff;
-  border: 1px solid transparent;
+  background: var(--primary);
+  color: var(--color-white);
+  border: 1px solid var(--primary);
   padding: 0 18px;
   min-height: 42px;
-  box-shadow: var(--accent-shadow);
 }
 
 .status-action:hover:not([disabled]) {
-  transform: translateY(-1px);
-  box-shadow: var(--accent-shadow-hover);
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
 }
 
 /* --- Triage bounce-back (routing actions) ---------------------------------- */
 
 /* Shares the status row's shape so the two read as the same kind of control,
-   with a different border colour: routing is not a status advance, and the
-   divider is the only place the two appear together on one row. */
+   with a different colour: routing is not a status advance. */
 .routing-action-row {
   display: flex;
   flex-wrap: wrap;
@@ -573,11 +563,11 @@
   align-items: center;
   margin-top: 16px;
   padding-top: 16px;
-  border-top: 1px solid var(--glass-border);
+  border-top: 1px solid var(--color-border);
 }
 
 .routing-action-row.reassign {
-  border-top-color: rgba(180, 83, 9, 0.35);
+  border-top-color: var(--color-warning-line);
 }
 
 .routing-department-select {
@@ -587,15 +577,13 @@
   font-size: 0.9rem;
   font-family: inherit;
   color: var(--text-main);
-  background: rgba(0, 0, 0, 0.2);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-sm);
+  background: var(--color-input);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius);
 }
 
 .routing-department-select:focus {
-  outline: none;
-  border-color: var(--secondary);
-  box-shadow: var(--focus-ring);
+  border-color: var(--primary);
 }
 
 .routing-department-select:disabled {
@@ -604,59 +592,54 @@
 }
 
 .routing-department-select option {
-  background: var(--bg-color);
+  background: var(--color-input);
   color: var(--text-main);
 }
 
-/* Amber, not the teal accent gradient: this is a decline/route hand-off, and
-   reusing the primary action colour would make it look like the status advance
-   sitting right next to it. */
+/* Amber, not teal: this is a decline/route hand-off, and reusing the primary
+   action colour would make it look like the status advance next to it. */
 .routing-action {
   flex-shrink: 0;
   min-height: 42px;
   padding: 0 18px;
   font-size: 0.9rem;
   font-family: inherit;
-  font-weight: 500;
-  color: #fbbf24;
+  font-weight: 600;
+  color: var(--color-warning);
   cursor: pointer;
-  background: rgba(180, 83, 9, 0.16);
-  border: 1px solid rgba(180, 83, 9, 0.45);
-  border-radius: var(--radius-sm);
-  transition: background var(--transition), border-color var(--transition),
-    transform var(--transition);
+  background: transparent;
+  border: 1px solid var(--color-warning);
+  border-radius: var(--radius);
+  transition: background-color var(--transition), color var(--transition),
+    border-color var(--transition);
 }
 
 .routing-action:hover:not([disabled]) {
-  background: rgba(180, 83, 9, 0.26);
-  border-color: rgba(251, 191, 36, 0.6);
-  transform: translateY(-1px);
+  background: var(--color-warning-bg);
+  border-color: var(--color-warning-dark);
+  color: var(--color-warning-dark);
 }
 
 .routing-action:disabled {
   opacity: 0.55;
   cursor: default;
-  transform: none;
 }
 
 /* --- Token receipt ------------------------------------------------------- */
 
 .token-receipt {
-  background: rgba(16, 185, 129, 0.09);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid rgba(16, 185, 129, 0.32);
+  background: var(--color-success-bg);
+  border: 1px solid var(--color-success-line);
   border-radius: var(--radius);
   padding: 24px;
-  box-shadow: var(--card-shadow);
-  animation: slideUp 0.5s var(--ease);
+  box-shadow: var(--shadow-card);
 }
 
 .token-receipt-title {
   margin: 0 0 8px;
   font-size: 1.05rem;
   font-weight: 600;
-  color: #6ee7b7;
+  color: var(--color-success);
 }
 
 .token-receipt-note {
@@ -678,75 +661,73 @@
   min-width: 0;
   min-height: 46px;
   padding: 12px 16px;
-  background: var(--surface-input);
-  border: 1px solid rgba(16, 185, 129, 0.35);
-  border-radius: var(--radius-sm);
-  color: #6ee7b7;
+  background: var(--color-input);
+  border: 1px solid var(--color-success-line);
+  border-radius: var(--radius);
+  color: var(--color-success);
   font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   font-size: 0.95rem;
   letter-spacing: 0.04em;
 }
 
 .token-value:focus {
-  outline: none;
-  border-color: var(--success);
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+  border-color: var(--color-success);
 }
 
 .token-copy {
   flex-shrink: 0;
-  background: var(--accent-gradient);
-  color: #fff;
-  border: 1px solid transparent;
+  background: var(--primary);
+  color: var(--color-white);
+  border: 1px solid var(--primary);
   padding: 0 22px;
   min-height: 46px;
-  box-shadow: var(--accent-shadow);
 }
 
 .token-copy:hover {
-  transform: translateY(-1px);
-  box-shadow: var(--accent-shadow-hover);
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
 }
 
 .token-copy-failed {
   margin: 12px 0 0;
   font-size: 0.85rem;
   line-height: 1.5;
-  color: #fcd34d;
+  color: var(--color-warning);
 }
 
 .token-receipt-redacted {
   margin: 14px 0 0;
   padding: 10px 14px;
-  border-left: 3px solid var(--warning);
-  border-radius: 4px;
-  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid var(--color-warning-line);
+  border-left: 3px solid var(--color-warning);
+  border-radius: var(--radius-label);
+  background: var(--color-warning-bg);
   font-size: 0.85rem;
   line-height: 1.6;
-  color: #fcd34d;
+  color: var(--color-warning);
 }
 
-/* Was a bare underlined link; now a quiet text button in the same family as
-   the rest, so the receipt has no one visually detached control. */
+/* A quiet secondary button in the same family as the rest, so the receipt has
+   no one visually detached control. */
 .token-dismiss {
   margin-top: 16px;
   background: transparent;
-  border: 1px solid var(--glass-border);
-  border-radius: 8px;
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius);
   padding: 8px 16px;
-  color: var(--text-muted);
+  color: var(--text-main);
   font-family: inherit;
   font-size: 0.825rem;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
-  transition: background var(--transition), color var(--transition),
+  transition: background-color var(--transition), color var(--transition),
     border-color var(--transition);
 }
 
 .token-dismiss:hover {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: rgba(0, 160, 180, 0.35);
-  color: var(--text-main);
+  background: var(--color-teal-wash);
+  border-color: var(--primary);
+  color: var(--primary-hover);
 }
 
 /* --- Track view ---------------------------------------------------------- */
@@ -766,7 +747,7 @@
   font-size: 1.3rem;
   font-weight: 700;
   letter-spacing: -0.01em;
-  color: var(--text-main);
+  color: var(--text-heading);
 }
 
 .track-blurb {
@@ -776,33 +757,30 @@
 }
 
 .track-not-found {
-  color: #fcd34d;
+  color: var(--color-warning);
   font-size: 0.925rem;
   padding: 12px 16px;
-  background: rgba(245, 158, 11, 0.1);
-  border-radius: var(--radius-sm);
-  border: 1px solid rgba(245, 158, 11, 0.3);
-  border-left: 3px solid var(--warning);
+  background: var(--color-warning-bg);
+  border-radius: var(--radius);
+  border: 1px solid var(--color-warning-line);
+  border-left: 3px solid var(--color-warning);
   margin: 0;
 }
 
 .track-result {
-  background: var(--glass-bg);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid var(--glass-border);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius);
   padding: 24px;
-  box-shadow: var(--card-shadow);
-  animation: slideUp 0.5s var(--ease);
+  box-shadow: var(--shadow-card);
 }
 
 .track-timeline-heading {
   margin: 24px 0 16px;
   font-size: 0.95rem;
   font-weight: 600;
-  color: var(--text-main);
-  border-top: 1px solid var(--glass-border);
+  color: var(--text-heading);
+  border-top: 1px solid var(--color-border);
   padding-top: 22px;
 }
 
@@ -816,7 +794,7 @@
 }
 
 .timeline-entry {
-  border-left: 2px solid var(--glass-border);
+  border-left: 2px solid var(--color-border);
   padding: 4px 0 4px 18px;
   position: relative;
 }
@@ -829,9 +807,16 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--secondary);
-  box-shadow: 0 0 0 3px rgba(0, 160, 180, 0.18);
+  background: var(--accent);
 }
+
+/* A status event's dot carries that status's colour. */
+.timeline-entry.status-submitted::before { background: var(--status-submitted); }
+.timeline-entry.status-acknowledged::before { background: var(--status-acknowledged); }
+.timeline-entry.status-in_progress::before { background: var(--status-in_progress); }
+.timeline-entry.status-pending_council_review::before { background: var(--status-pending_council_review); }
+.timeline-entry.status-resolved::before { background: var(--status-resolved); }
+.timeline-entry.status-closed::before { background: var(--status-closed); }
 
 .timeline-entry-head {
   display: flex;
@@ -858,16 +843,14 @@
 }
 
 /* A reassignment is a different kind of event from a status change, so it gets
-   its own marker and colour on the same timeline. Amber rather than the status
-   teal: routing moved, the grievance did not progress, and a dot that looked
-   like a status advance would misread as one. */
+   its own marker and colour on the same timeline. Amber rather than a status
+   teal: routing moved, the grievance did not progress. */
 .timeline-entry.reassignment {
-  border-left-color: rgba(180, 83, 9, 0.5);
+  border-left-color: var(--color-warning-line);
 }
 
 .timeline-entry.reassignment::before {
-  background: #b45309;
-  box-shadow: 0 0 0 3px rgba(180, 83, 9, 0.2);
+  background: var(--color-warning);
 }
 
 .timeline-reassign-label {
@@ -875,11 +858,11 @@
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: #fbbf24;
+  color: var(--color-warning);
   padding: 3px 8px;
-  border: 1px solid rgba(251, 191, 36, 0.3);
-  border-radius: var(--radius-sm);
-  background: rgba(180, 83, 9, 0.14);
+  border: 1px solid var(--color-warning-line);
+  border-radius: var(--radius-label);
+  background: var(--color-warning-bg);
 }
 
 .timeline-departments {
@@ -889,49 +872,46 @@
 
 /* --- Redaction preview --------------------------------------------------- */
 
-/* The attention surface stays amber — it is a warning, not an error — but it
-   is rebuilt on the dark ground so it no longer flashes a cream card inside a
-   dark portal. */
+/* The attention surface stays amber — it is a warning, not an error. */
 .redaction-preview {
   margin: 0;
   padding: 18px 20px;
-  border: 1px solid rgba(245, 158, 11, 0.32);
-  border-left: 3px solid var(--warning);
-  border-radius: var(--radius-sm);
-  background: rgba(245, 158, 11, 0.09);
-  animation: slideUp 0.3s var(--ease);
+  border: 1px solid var(--color-warning-line);
+  border-left: 3px solid var(--color-warning);
+  border-radius: var(--radius);
+  background: var(--color-warning-bg);
 }
 
 .redaction-preview-title {
   margin: 0 0 8px;
   font-size: 0.975rem;
   font-weight: 600;
-  color: #fcd34d;
+  color: var(--color-warning-dark);
 }
 
 .redaction-preview-note {
   margin: 0 0 14px;
   font-size: 0.875rem;
   line-height: 1.6;
-  color: #fde68a;
+  color: var(--color-warning);
 }
 
 .redaction-preview-note code {
   font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   font-size: 0.85em;
-  background: rgba(0, 0, 0, 0.35);
-  border: 1px solid rgba(245, 158, 11, 0.25);
-  border-radius: 4px;
+  background: var(--color-input);
+  border: 1px solid var(--color-warning-line);
+  border-radius: var(--radius-label);
   padding: 1px 5px;
-  color: #fcd34d;
+  color: var(--color-warning-dark);
 }
 
 .redaction-preview-text {
   margin: 0 0 16px;
   padding: 14px 16px;
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.3);
-  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  background: var(--color-input);
+  border: 1px solid var(--color-border);
 }
 
 .redaction-preview-text dt {
@@ -966,32 +946,27 @@
   font-size: 0.9rem;
 }
 
-/* Same teal-to-aqua primary as the main submit — the confirmation *is* the
-   primary action of the form, so it should look like one. */
 .redaction-confirm {
-  background: var(--accent-gradient);
-  color: #fff;
-  border: 1px solid transparent;
-  box-shadow: var(--accent-shadow);
+  background: var(--primary);
+  color: var(--color-white);
+  border: 1px solid var(--primary);
 }
 
 .redaction-confirm:hover:not([disabled]) {
-  background: linear-gradient(135deg, var(--primary-hover), var(--accent-to));
-  transform: translateY(-1px);
-  box-shadow: var(--accent-shadow-hover);
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
 }
 
 .redaction-edit {
-  background: rgba(0, 0, 0, 0.25);
-  color: var(--text-main);
-  border: 1px solid var(--glass-border);
+  background: transparent;
+  color: var(--primary);
+  border: 1px solid var(--primary);
 }
 
-/* A light teal wash only — it must never approach the solid gradient, or the
-   two actions stop reading as primary and secondary. */
 .redaction-edit:hover:not([disabled]) {
-  background: var(--glass-bg-hover);
-  border-color: rgba(0, 160, 180, 0.4);
+  background: var(--color-teal-wash);
+  border-color: var(--primary-hover);
+  color: var(--primary-hover);
 }
 
 /* --- Staff sign-in (/staff/login) ---------------------------------------- */
@@ -1003,16 +978,16 @@
 
 .staff-session {
   padding: 18px 20px;
-  border: 1px solid rgba(16, 185, 129, 0.32);
-  border-radius: var(--radius-sm);
-  background: rgba(16, 185, 129, 0.09);
+  border: 1px solid var(--color-success-line);
+  border-radius: var(--radius);
+  background: var(--color-success-bg);
 }
 
 .staff-session-line {
   margin: 0 0 6px;
   font-size: 0.95rem;
-  font-weight: 500;
-  color: #6ee7b7;
+  font-weight: 600;
+  color: var(--color-success);
 }
 
 .staff-session-note {
@@ -1031,16 +1006,15 @@
 /* --- Staff session indicator (header, all views) --------------------------- */
 
 /* Deliberately quiet: the sign-in state is useful context, not the thing the
-   student came to this page to do. It only appears when a session exists, so
-   signed-out users see the header exactly as they always have. */
+   student came to this page to do. It only appears when a session exists. */
 .staff-indicator {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 6px 6px 6px 12px;
-  border: 1px solid rgba(16, 185, 129, 0.32);
-  border-radius: 999px;
-  background: rgba(16, 185, 129, 0.09);
+  border: 1px solid var(--color-success-line);
+  border-radius: var(--radius-label);
+  background: var(--color-success-bg);
 }
 
 .staff-indicator-label {
@@ -1050,7 +1024,7 @@
 }
 
 .staff-indicator-label strong {
-  color: #6ee7b7;
+  color: var(--color-success);
   font-weight: 600;
 }
 
@@ -1059,24 +1033,23 @@
 }
 
 .staff-indicator-logout {
-  border: 1px solid rgba(16, 185, 129, 0.32);
-  background: rgba(0, 0, 0, 0.2);
+  border: 1px solid var(--color-success);
+  background: transparent;
   padding: 5px 12px;
   font-size: 0.78rem;
   font-family: inherit;
-  font-weight: 500;
-  color: #6ee7b7;
+  font-weight: 600;
+  color: var(--color-success);
   cursor: pointer;
-  border-radius: 999px;
+  border-radius: var(--radius-label);
   white-space: nowrap;
-  transition: background var(--transition), color var(--transition),
-    border-color var(--transition), opacity var(--transition);
+  transition: background-color var(--transition), color var(--transition),
+    border-color var(--transition);
 }
 
 .staff-indicator-logout:hover:not(:disabled) {
-  background: rgba(16, 185, 129, 0.18);
-  border-color: rgba(16, 185, 129, 0.5);
-  color: #a7f3d0;
+  background: var(--color-success-line);
+  color: var(--color-success);
 }
 
 .staff-indicator-logout:disabled {

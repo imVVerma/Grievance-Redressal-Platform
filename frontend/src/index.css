@@ -1,81 +1,85 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+/* Self-hosted Open Sans — no external font requests. */
+@import "@fontsource/open-sans/400.css";
+@import "@fontsource/open-sans/500.css";
+@import "@fontsource/open-sans/600.css";
+@import "@fontsource/open-sans/700.css";
 
 /* ---------------------------------------------------------------------------
-   Theme tokens.
+   Theme tokens — the single source of truth.
 
-   The palette is the Plaksha academic set: a deep teal primary, a brighter aqua
-   for interactive highlights, and a near-black navy ground. The previous
-   indigo/pink pairing read as a consumer tech product; teal-on-navy reads as an
-   institutional portal, which is what this is.
-
-   Everything below the divider is derived from the tokens above rather than
-   hardcoded, so the whole surface can be re-themed from this one block.
+   Light, flat, institutional. Everything in App.css is derived from the
+   tokens below; colour literals belong here and nowhere else.
    --------------------------------------------------------------------------- */
 :root {
-  /* Brand */
-  --primary: #007878;
-  --primary-hover: #005f5f;
-  --secondary: #00a0b4;
+  color-scheme: light;
 
-  /* Ground */
-  --bg-color: #0b1d22;
-  --bg-gradient: linear-gradient(135deg, #07161b 0%, #0d2830 100%);
+  /* Palette */
+  --color-teal: #007878;
+  --color-teal-dark: #004646;
+  --color-teal-mid: #00555a;
+  --color-teal-deep: #007350;
+  --color-navy: #005078;
+  --color-chalk-bg: #f2f0ec;
+  --color-chalk-card: #f2f2f2;
+  --color-chalk-line: #dbd9d5;
+  --color-graphite: #333333;
+  --color-graphite-dark: #000000;
 
-  /* Text */
-  --text-main: #f2f6f7;
-  --text-muted: #94a3b8;
-  --text-faint: #7d8f9c;
+  /* Semantic — muted and institutional, deliberately not neon. */
+  --color-error: #9e3b32;
+  --color-error-bg: #f7ecea;
+  --color-error-line: #e2c6c1;
+  --color-warning: #8a5a00;
+  --color-warning-bg: #f7f1e3;
+  --color-warning-line: #e7dabb;
+  --color-warning-dark: #6e4800;
+  --color-success: #276749;
+  --color-success-bg: #eaf2ee;
+  --color-success-line: #c4d9cd;
 
-  /* Glass surfaces */
-  --glass-bg: rgba(0, 120, 120, 0.08);
-  --glass-bg-hover: rgba(0, 120, 120, 0.14);
-  --glass-border: rgba(0, 160, 180, 0.15);
-  --card-shadow: 0 10px 30px 0 rgba(0, 0, 0, 0.4);
+  /* Surfaces (derived) */
+  --color-white: #ffffff;
+  --color-page: var(--color-chalk-bg);
+  --color-surface: var(--color-chalk-card);
+  --color-input: var(--color-white);
+  --color-border: var(--color-chalk-line);
+  /* Interactive control edges need 3:1 against the surface they sit on, which
+     the decorative chalk line does not reach; this is the control border. */
+  --color-border-control: #767676;
+  --color-teal-wash: #e4eeee;
+  --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.02);
 
-  /* Semantic */
-  --success: #10b981;
-  --warning: #f59e0b;
-  --danger: #ef4444;
+  /* Text (derived) */
+  --text-main: var(--color-graphite);
+  --text-heading: var(--color-graphite-dark);
+  --text-muted: #5c5c5c;
+  --text-faint: #6b6b6b;
 
-  /* --- derived ---------------------------------------------------------- */
-  /* Inputs sit on a darker plane than the glass they live in, so the control
-     edge stays legible without a heavy border. */
-  --surface-input: rgba(0, 0, 0, 0.28);
-  --surface-input-focus: rgba(0, 0, 0, 0.38);
+  /* Brand aliases */
+  --primary: var(--color-teal);
+  --primary-hover: var(--color-teal-dark);
+  --accent: var(--color-teal-mid);
 
-  /* The aqua that fills a button behind white text. Deliberately deeper than
-     --secondary: #00a0b4 only reaches 3.1:1 against white, so a
-     primary -> secondary gradient would render its light end unreadable. This
-     step keeps the same hue and reads as the same teal-to-aqua family while
-     holding 5.1:1 worst-case across the whole ramp. --secondary is still the
-     right colour everywhere it is not behind text: borders, focus rings,
-     active indicators. */
-  --accent-to: #00798a;
+  /* Status colours, keyed by status. The labels and the lifecycle live in
+     statuses.js; only the colour belongs to the theme. */
+  --status-submitted: var(--color-graphite);
+  --status-acknowledged: var(--color-navy);
+  --status-in_progress: var(--color-teal-mid);
+  --status-pending_council_review: var(--color-teal-deep);
+  --status-resolved: var(--color-teal);
+  --status-closed: var(--color-teal-dark);
 
-  --accent-gradient: linear-gradient(135deg, var(--primary), var(--accent-to));
-  --accent-shadow: 0 4px 14px rgba(0, 120, 120, 0.35);
-  --accent-shadow-hover: 0 8px 22px rgba(0, 120, 120, 0.45);
-
-  --focus-ring: 0 0 0 3px rgba(0, 160, 180, 0.28);
-
-  /* One height for every single-line control, so a select never sits a few
-     pixels proud of the input beside it. */
   --control-height: 48px;
-  --control-radius: 10px;
-  --control-padding: 0 16px;
+  --radius: 0.5rem;
+  --radius-label: 4px;
 
-  --radius: 14px;
-  --radius-sm: 10px;
-
-  --ease: cubic-bezier(0.4, 0, 0.2, 1);
-  --transition: 0.2s var(--ease);
+  --transition: 0.22s ease;
 }
 
 body {
   margin: 0;
-  font-family: 'Inter', sans-serif;
-  background: var(--bg-gradient);
-  background-attachment: fixed;
+  font-family: 'Open Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: var(--color-page);
   color: var(--text-main);
   min-height: 100vh;
   -webkit-font-smoothing: antialiased;
@@ -86,7 +90,14 @@ body {
   box-sizing: border-box;
 }
 
-/* Native radios, checkboxes and scrollbars pick up the brand colour. */
+/* One focus treatment for the whole app: a solid teal ring, offset so it never
+   collides with a control's own border. */
+:focus-visible {
+  outline: 2px solid var(--color-teal);
+  outline-offset: 3px;
+}
+
+/* Native radios and checkboxes pick up the brand colour. */
 input[type="radio"],
 input[type="checkbox"] {
   accent-color: var(--primary);
