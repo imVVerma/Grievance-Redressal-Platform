@@ -14,7 +14,7 @@
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { allJars, createSubmission, rowById } from './lib/harness.mjs';
+import { allJars, createSubmission, patch, rowByToken } from './lib/harness.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const BACKEND_DIR = join(here, '..');
@@ -37,9 +37,6 @@ async function fromFrontend(name) {
 export default async function run(t) {
   const { createServer } = await fromFrontend('vite');
   const { JSDOM } = await fromFrontend('jsdom');
-  const React = (await fromFrontend('react')).default;
-  const { act } = await fromFrontend('react');
-  const ReactDOMClient = await fromFrontend('react-dom/client');
   const { base } = (await import('./lib/harness.mjs')).ctx();
 
   const jars = await allJars();
@@ -88,9 +85,21 @@ export default async function run(t) {
   global.FormData = dom.window.FormData;
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
+  // The browser globals are installed above but react-dom is imported here, on
+  // purpose. react-dom decides once, at load time, whether the DOM is real:
+  // `canUseDOM` and `isInputEventSupported` are constants evaluated while the
+  // module initialises. Import it before `global.window` exists and both are
+  // frozen false, which sends every text field down React's pre-IE
+  // `onpropertychange` path that jsdom never fires — so typing into a controlled
+  // input silently does nothing and no amount of event dispatching can recover.
+  const React = (await fromFrontend('react')).default;
+  const { act } = await fromFrontend('react');
+  const ReactDOMClient = await fromFrontend('react-dom/client');
+
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const load = (p) => vite.ssrLoadModule(p);
   const { default: SubmissionList } = await load('/src/SubmissionList.jsx');
+  const { default: SubmissionForm } = await load('/src/SubmissionForm.jsx');
   const { TrackResult } = await load('/src/TrackSubmission.jsx');
   const { lookupSubmissionByToken } = await load('/src/api.js');
 
@@ -103,9 +112,94 @@ export default async function run(t) {
     return '';
   };
 
+  // Read a submission back by title, as admin, so the form's real POST result is
+  // observable. Read via the API rather than the DOM because the form's receipt
+  // panel shows a token and a message, not the stored visibility.
+  async function rowByTitle(form, title) {
+    void form;
+    const rows = await (await nativeFetch(`${base}/submissions?includeClosed=true`, {
+      headers: { Cookie: jars.admin },
+    })).json();
+    return rows.find((r) => r.title === title) ?? null;
+  }
+
+  /** Render the real submission form and drive it like a person would. */
+  async function renderForm() {
+    currentJar = '';
+    const host = dom.window.document.getElementById('root');
+    host.innerHTML = '';
+    const root = ReactDOMClient.createRoot(host);
+    await act(async () => {
+      root.render(React.createElement(SubmissionForm, { onSubmitted: () => {} }));
+    });
+    await act(async () => { await sleep(200); });
+
+    const byLabel = (text) =>
+      [...host.querySelectorAll('label')].find((l) => l.textContent.includes(text));
+    const field = (name) => host.querySelector(`[name="${name}"]`);
+
+    return {
+      host,
+      byLabel,
+      field,
+      typeRadio: (type) => field(`type-${type}`),
+      anonymous: () => byLabel('Submit Anonymously')?.querySelector('input'),
+      visibility: () => byLabel('Show on public feed')?.querySelector('input'),
+      // Radios here are controlled by onChange, and React drives a radio's
+      // onChange from a click, so `.click()` is the real interaction.
+      async pickType(type) {
+        const radio = [...host.querySelectorAll('input[name="submission_type"]')]
+          .find((r) => r.value === type);
+        if (!radio) throw new Error(`form: no radio for submission_type ${type}`);
+        await act(async () => { radio.click(); });
+        await act(async () => { await sleep(120); });
+      },
+      async clickCheckbox(input) {
+        const before = input.checked;
+        await act(async () => { input.click(); });
+        await act(async () => { await sleep(120); });
+        return input.checked !== before;
+      },
+      // The title and description inputs carry no `name`, and React controls
+      // their value, so they are found by label text. The value is set through
+      // the native prototype setter and the input event is dispatched, which is
+      // how React's value tracker is defeated: assigning `.value` directly goes
+      // through React's own setter, the tracker sees no change, and
+      // `handleChange` never fires — the DOM then shows the typed text while the
+      // component still holds the old empty state, and a later re-render wipes
+      // it back to blank. Reading the value back after an unrelated re-render is
+      // what distinguishes the two cases. (This only works at all because
+      // react-dom was imported after the browser globals were installed; see the
+      // note where it is imported.)
+      async fillText(labelText, value) {
+        const control = byLabel(labelText)?.querySelector('input, textarea');
+        if (!control) throw new Error(`form: no control labelled ${labelText}`);
+        await act(async () => {
+          const proto = control.tagName === 'TEXTAREA'
+            ? dom.window.HTMLTextAreaElement.prototype
+            : dom.window.HTMLInputElement.prototype;
+          Object.getOwnPropertyDescriptor(proto, 'value').set.call(control, value);
+          control.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+        });
+        await act(async () => { await sleep(80); });
+        if (control.value !== value) {
+          throw new Error(`form: could not set ${labelText} (reads back as ${JSON.stringify(control.value)})`);
+        }
+        return control.value;
+      },
+      text: (labelText) => byLabel(labelText)?.querySelector('input, textarea')?.value,
+      async submit() {
+        const btn = host.querySelector('button[type="submit"]');
+        await act(async () => { btn.click(); });
+        await act(async () => { await sleep(400); });
+      },
+      receipt: () => host.textContent,
+      async unmount() { await act(async () => { root.unmount(); }); },
+    };
+  }
+
   /** Render SubmissionList as `staff` and return handles onto the live DOM. */
-  async function renderList(staff) {
-    currentJar = jarFor(staff);
+  async function renderList(staff) {    currentJar = jarFor(staff);
     const host = dom.window.document.getElementById('root');
     host.innerHTML = '';
     const root = ReactDOMClient.createRoot(host);
@@ -133,6 +227,20 @@ export default async function run(t) {
           el.value = value;
           el.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
         });
+      },
+      // React synthesises onChange for a checkbox from its *click* event, not
+      // from 'change' — so dispatching 'change' leaves the handler uncalled and
+      // the component's state untouched. `el.click()` is also the only way to
+      // get jsdom to run the activation behaviour that flips `.checked`, which
+      // is what the component reads. Setting the property and dispatching
+      // 'change' looks like it works — the DOM property really does end up true —
+      // while React never re-renders, which is why the first version of this
+      // helper passed a state assertion and still fetched nothing.
+      async clickCheckbox(el) {
+        const before = el.checked;
+        await act(async () => { el.click(); });
+        await act(async () => { await sleep(300); });
+        return el.checked !== before;
       },
       async unmount() { await act(async () => { root.unmount(); }); },
     };
@@ -165,7 +273,7 @@ export default async function run(t) {
 
       await v.click(myCard.querySelector('.routing-action'));
 
-      const after = await rowById(mine.submission_id);
+      const after = await rowByToken(mine.submission_token);
       t.ok('clicking it really bounced the row', after?.department_id === null, after?.department_id);
       const cardAfter = v.cardTitled(T('BounceMe'));
       t.ok('the bounce button disappears afterwards', !cardAfter?.textContent.includes('Not our department'),
@@ -200,7 +308,7 @@ export default async function run(t) {
       // Assigning without choosing must not silently pick something.
       await v.click(unCard.querySelector('.routing-action'));
       t.ok('assigning with nothing chosen is refused', /Pick a department/i.test(v.text()), v.text().slice(0, 120));
-      t.ok('...and nothing was written', (await rowById(unassigned.submission_id))?.department_id === null);
+      t.ok('...and nothing was written', (await rowByToken(unassigned.submission_token))?.department_id === null);
 
       const select = unCard.querySelector('.routing-department-select');
       const hostel = [...select.options].find((o) => o.textContent.includes('Hostel Maintenance'));
@@ -209,8 +317,8 @@ export default async function run(t) {
       await v.click(unCard.querySelector('.routing-action'));
 
       t.ok('the chosen department was written',
-        String((await rowById(unassigned.submission_id))?.department_id) === hostel.value,
-        (await rowById(unassigned.submission_id))?.department_id);
+        String((await rowByToken(unassigned.submission_token))?.department_id) === hostel.value,
+        (await rowByToken(unassigned.submission_token))?.department_id);
       t.ok('the picker disappears after assigning',
         !v.cardTitled(T('Unassigned'))?.querySelector('.routing-department-select'));
       t.ok('the confirmation names the department', /Assigned/i.test(v.text()), v.text().slice(0, 140));
@@ -235,6 +343,160 @@ export default async function run(t) {
         !unCard?.textContent.includes('Not our department'), unCard?.textContent.slice(0, 120));
       t.ok('admin sees the picker on the unassigned row', !!unCard?.querySelector('.routing-department-select'));
       await v.unmount();
+    }
+
+    // --- visibility -------------------------------------------------------
+    t.section('private rows are badged, and only for staff');
+
+    {
+      await createSubmission({ department_id: '1', title: T('PubRow'), visibility: 'public' });
+      await createSubmission({ department_id: '1', title: T('PrivRow'), visibility: 'private' });
+
+      const staffView = await renderList({ role: 'department_staff', department_id: 1 });
+      const privCard = staffView.cardTitled(T('PrivRow'));
+      const pubCard = staffView.cardTitled(T('PubRow'));
+      t.ok('staff see the private row (it is their department)',
+        !!privCard, 'their own department private row should be listed');
+      t.ok('the private row carries a Private badge', !!privCard?.querySelector('.visibility-badge'),
+        privCard?.querySelector('.list-item-header')?.textContent.slice(0, 120));
+      t.ok('the public row carries no Private badge', !pubCard?.querySelector('.visibility-badge'));
+      await staffView.unmount();
+
+      // A public caller never receives the private row at all, so it cannot be
+      // badged. Asserting absence on the server response is the point: the badge
+      // is an explanation for a row you can see, not a disclosure control.
+      const anonView = await renderList(null);
+      t.ok('an anonymous caller does not see the private row at all',
+        !anonView.cardTitled(T('PrivRow')), 'the private row leaked into the public list');
+      t.ok('and so sees no Private badge anywhere',
+        anonView.qa('.visibility-badge').length === 0,
+        anonView.qa('.visibility-badge').length);
+      t.ok('while the public row is still listed', !!anonView.cardTitled(T('PubRow')));
+      await anonView.unmount();
+    }
+
+    t.section('the Show closed toggle refetches from the server');
+
+    {
+      // Closed via the real transition route as admin, so the fixture is a
+      // genuinely closed submission rather than one with a status written
+      // behind the API's back.
+      const closable = await createSubmission({ department_id: '1', title: T('Closable') });
+      for (const newStatus of ['acknowledged', 'in_progress', 'pending_council_review', 'resolved', 'closed']) {
+        await patch(`/submissions/${closable.submission_id}/status`, { new_status: newStatus, reason: `to ${newStatus}` }, jars.admin);
+      }
+
+      const v = await renderList({ role: 'admin', department_id: null });
+      t.ok('the closed row is absent by default', !v.cardTitled(T('Closable')));
+      const toggle = v.host.querySelector('.list-controls input[type="checkbox"]');
+      t.ok('a Show closed checkbox is offered', !!toggle);
+      t.ok('it starts unchecked', toggle && toggle.checked === false);
+      t.ok('it is labelled', v.host.querySelector('.list-controls')?.textContent.includes('Show closed'));
+
+      t.ok('clicking the toggle actually changed its state', await v.clickCheckbox(toggle));
+      t.ok('the closed row appears once the toggle is on', !!v.cardTitled(T('Closable')),
+        'toggling should refetch with includeClosed=true');
+      t.ok('the checkbox reflects the new state', toggle.checked === true);
+
+      t.ok('clicking it again changes the state back', await v.clickCheckbox(toggle));
+      t.ok('turning it off hides the row again', !v.cardTitled(T('Closable')));
+      t.ok('and the checkbox is unchecked again', toggle.checked === false);
+      await v.unmount();
+    }
+
+    // --- the form's visibility checkbox ------------------------------------
+    t.section('the Show on public feed checkbox follows the submission type');
+
+    {
+      const f = await renderForm();
+      const vis = f.visibility();
+      t.ok('the checkbox exists', !!vis);
+      t.ok('it starts unchecked for the default Service request', vis?.checked === false, vis?.checked);
+      t.ok('and the hint explains that it is not public',
+        f.byLabel('Show on public feed')?.parentElement?.textContent.includes('Only the department')
+        || f.host.textContent.includes('Only the department'),
+        f.host.textContent.slice(0, 200));
+
+      await f.pickType('complaint');
+      t.ok('switching to a complaint pre-checks it', vis.checked === true, vis.checked);
+      t.ok('and the hint now says it is public', f.host.textContent.includes('Anyone can see this'));
+
+      await f.pickType('request');
+      t.ok('switching back to a request unchecks it', vis.checked === false, vis.checked);
+      await f.unmount();
+    }
+
+    t.section('the visibility checkbox is overridable either way');
+
+    {
+      const f = await renderForm();
+      // A complaint defaults to public, so unchecking is the override direction.
+      await f.pickType('complaint');
+      t.ok('clicking a pre-checked box unchecks it', await f.clickCheckbox(f.visibility()));
+      t.ok('it is now unchecked', f.visibility().checked === false);
+      // And a request defaults to private, so checking is the override.
+      await f.pickType('request');
+      t.ok('clicking an unchecked box checks it', await f.clickCheckbox(f.visibility()));
+      t.ok('it is now checked', f.visibility().checked === true);
+      await f.unmount();
+    }
+
+    t.section('the anonymity checkbox still works alongside it');
+
+    {
+      const f = await renderForm();
+      const anon = f.anonymous();
+      t.ok('the anonymity checkbox is still there', !!anon);
+      t.ok('it starts unchecked', anon.checked === false);
+      await f.clickCheckbox(anon);
+      t.ok('it toggles independently of the visibility box', anon.checked === true && f.visibility().checked === false,
+        `anon=${anon.checked} visibility=${f.visibility().checked}`);
+      await f.unmount();
+    }
+
+    t.section('the chosen visibility is what actually gets submitted');
+
+    {
+      // Driven end to end through the real form, so this is the value the POST
+      // carried rather than the value of some local mirror of it.
+      const f = await renderForm();
+      await f.pickType('complaint');
+      t.ok('starts public for a complaint', f.visibility().checked === true);
+      await f.clickCheckbox(f.visibility());
+      await f.fillText('Title', T('FormPrivateComplaint'));
+      await f.fillText('Description', 'filed through the real form, forced private');
+      await f.submit();
+      const created = await rowByTitle(f, T('FormPrivateComplaint'));
+      t.ok('a forced-private complaint was created', created !== null, f.receipt().slice(0, 160));
+      t.ok('and the server stored it as private', created?.visibility === 'private', created?.visibility);
+      await f.unmount();
+    }
+
+    {
+      const f = await renderForm();
+      await f.pickType('request');
+      t.ok('starts private for a request', f.visibility().checked === false);
+      await f.clickCheckbox(f.visibility());
+      await f.fillText('Title', T('FormPublicRequest'));
+      await f.fillText('Description', 'filed through the real form, forced public');
+      await f.submit();
+      const created = await rowByTitle(f, T('FormPublicRequest'));
+      t.ok('a forced-public request was created', created !== null, f.receipt().slice(0, 160));
+      t.ok('and the server stored it as public', created?.visibility === 'public', created?.visibility);
+      await f.unmount();
+    }
+
+    {
+      // The no-override case, which is the one a defaulting bug would hide.
+      const f = await renderForm();
+      await f.pickType('request');
+      await f.fillText('Title', T('FormPlainRequest'));
+      await f.fillText('Description', 'filed through the real form, untouched');
+      await f.submit();
+      const created = await rowByTitle(f, T('FormPlainRequest'));
+      t.ok('an untouched request was created', created !== null, f.receipt().slice(0, 160));
+      t.ok('and defaulted to private', created?.visibility === 'private', created?.visibility);
+      await f.unmount();
     }
 
     // --- everyone else ---------------------------------------------------

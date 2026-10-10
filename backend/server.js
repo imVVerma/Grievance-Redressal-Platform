@@ -88,22 +88,123 @@ function generateToken() {
 // SELECT * here would publish the anonymity key of every submission in the
 // system. The token is handed to a submitter once, in the POST response.
 //
+// `visibility` is included because the caller has already been granted the row
+// by the scoping rules below, so the field describes a submission they are
+// allowed to see and tells them nothing they could not infer. The list uses it
+// to explain why a private ticket is missing from the public feed.
+//
 // Defined once so the listing and the status response cannot drift apart.
 const SUBMISSION_PUBLIC_COLUMNS = `
   submission_id, submission_type, title, description, category_id,
   department_id, submitted_by, status, location, is_anonymous,
-  created_at, updated_at`;
+  created_at, updated_at, visibility`;
 
-// Get all submissions
+// The default audience when the submitter does not choose one.
 //
-// Rows are sorted by the real created_at in SQL and only then passed through
-// the display transform, so bucketing an anonymous row's timestamp for display
-// cannot reorder the list.
+// Chosen from submission_type, not left to the caller, because the two kinds of
+// grievance have different reasons to be public. A General complaint is an
+// argument the whole campus may want to see; a Service request is somebody's
+// specific personal situation, which defaults to being visible only to the
+// department that has to act on it. Overridable in both directions — the form
+// exposes a checkbox, and this table is the fallback rather than a rule.
+const DEFAULT_VISIBILITY_BY_TYPE = {
+  complaint: 'public',
+  request: 'private',
+};
+
+// How each role's visibility scope is expressed in SQL.
+//
+// A role can only ever WIDEN the result set compared to the anonymous case, and
+// the widening is a fixed fragment per role — no caller input is ever
+// interpolated into the query. The role string comes from the session and is
+// used only as a key to look up one of these constants, never as text spliced
+// into SQL, so a hostile or corrupt session value cannot reach the statement at
+// all; an unrecognised role falls through to the anonymous rule below.
+//
+//  * no session / unrecognised role -> public rows only
+//  * department_staff -> every public row, plus the private rows of their own
+//    department. Their department is a bound parameter, not literal text.
+//  * triage -> every public row, plus every unassigned row (department_id IS
+//    NULL), which is the routing queue and needs to see a private submission
+//    in order to route it. A row that already sits with a department is not
+//    theirs, so its privacy still applies.
+//  * council / admin -> no visibility filter at all.
+const VISIBILITY_SCOPE_SQL = {
+  // The anonymous default, and the fallback for any role missing from this
+  // table. Named rather than derived, because a missing key has to be a real
+  // answer: looking up an unknown role and getting nothing must not become
+  // "no filter at all".
+  none: "visibility = 'public'",
+  department_staff:
+    "(visibility = 'public' OR (visibility = 'private' AND department_id = ?))",
+  triage: "(visibility = 'public' OR department_id IS NULL)",
+  // null means "this role sees every row regardless of visibility", which is a
+  // different thing from a missing entry and is handled as such below.
+  council: null,
+  admin: null,
+};
+
+// The public listing, scoped in SQL by who is asking.
+//
+// The filtering happens in the statement, not on the rows afterwards. That
+// ordering is the whole security property of this endpoint: a JavaScript filter
+// means the full result set exists in the process first, so a mistake anywhere
+// downstream — an over-broad res.json, a debug log, an exception handler that
+// echoes the rows — publishes rows the caller was never entitled to. Rows that
+// should not be seen are never selected.
 app.get('/submissions', (req, res) => {
   try {
+    // The one existing source of "who is asking". /staff/me already returns
+    // exactly this shape, so the listing and the session view can never disagree
+    // about who the caller is.
+    const { role, department_id: departmentId } = auth.describeSession(req);
+
+    // Looked up with `hasOwn`, not `??`. Two different things are in play here:
+    // a key that is absent (an unknown or missing role) must fall back to the
+    // anonymous rule, while a key that is present and null means "no visibility
+    // filter at all". `??` cannot tell those apart — `null ?? x` is `x` — which
+    // would quietly give admin and council the anonymous rule and hide private
+    // rows from exactly the roles that need to see them.
+    const scope = Object.hasOwn(VISIBILITY_SCOPE_SQL, role)
+      ? VISIBILITY_SCOPE_SQL[role]
+      : VISIBILITY_SCOPE_SQL.none;
+
+    // Bound parameters only, and always in the order their placeholders appear.
+    // department_staff is the one rule that takes a parameter; no caller-supplied
+    // text is ever spliced into the statement.
+    const params = [];
+    const conditions = [];
+
+    if (scope !== null) {
+      conditions.push(scope);
+      if (role === 'department_staff') params.push(departmentId);
+    }
+
+    // A display preference, not a privacy boundary: a closed submission is
+    // still readable by anyone entitled to see it, and the token route is
+    // unaffected either way. So this is deliberately not role-restricted, and
+    // only the exact string "true" opts in — anything else, including a
+    // repeated or array-shaped parameter, leaves the safe default in place.
+    if (req.query.includeClosed !== 'true') {
+      conditions.push("status != 'closed'");
+    }
+
+    // council or admin asking for closed rows is the one combination that
+    // narrows nothing, so the clause has to disappear entirely rather than
+    // degrade into an empty or stray WHERE.
+    const where = conditions.length ? ` WHERE ${conditions.join(' AND ')}` : '';
+
+    // A department_staff account with no department_id gets `department_id = ?`
+    // bound to NULL, which SQLite compares as NULL and never as true. Such an
+    // account therefore sees public rows only — the intended outcome, arrived at
+    // by failing closed rather than by special-casing it.
     const submissions = db
-      .prepare(`SELECT ${SUBMISSION_PUBLIC_COLUMNS} FROM submissions ORDER BY created_at DESC`)
-      .all();
+      .prepare(
+        `SELECT ${SUBMISSION_PUBLIC_COLUMNS} FROM submissions${where}
+          ORDER BY created_at DESC`
+      )
+      .all(...params);
+
     res.json(presentSubmissions(submissions));
   } catch (error) {
     console.error('GET /submissions failed:', error);
@@ -190,7 +291,7 @@ app.post('/submissions/redact-preview', (req, res) => {
 // Name redaction runs here unconditionally; see below. This route is the only
 // writer of submissions rows.
 app.post('/submissions', (req, res) => {
-  const { submission_type, title, description, category_id, department_id, location, is_anonymous, user_email } = req.body ?? {};
+  const { submission_type, title, description, category_id, department_id, location, is_anonymous, user_email, visibility } = req.body ?? {};
 
   try {
     const trimmedTitle = typeof title === 'string' ? title.trim() : '';
@@ -204,6 +305,20 @@ app.post('/submissions', (req, res) => {
     }
     if (!trimmedDescription) {
       throw badRequest('description is required.');
+    }
+
+    // Visibility is optional, and defaults from submission_type. Absent means
+    // absent: `undefined` is the only thing treated as "not supplied". An
+    // explicit null is a value outside the vocabulary and is rejected, because
+    // quietly turning `null` into a default would mean a client that thought it
+    // had chosen something got a different answer with no error.
+    let chosenVisibility;
+    if (visibility === undefined) {
+      chosenVisibility = DEFAULT_VISIBILITY_BY_TYPE[submission_type];
+    } else if (visibility === 'public' || visibility === 'private') {
+      chosenVisibility = visibility;
+    } else {
+      throw badRequest('visibility must be either "public" or "private".');
     }
 
     // Name and email-address redaction run here, unconditionally, and their
@@ -227,8 +342,8 @@ app.post('/submissions', (req, res) => {
     // identity_map, keyed by the token, not on the submission record itself.
     const insert = db.prepare(`
       INSERT INTO submissions 
-      (submission_type, title, description, category_id, department_id, location, is_anonymous, submission_token) 
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      (submission_type, title, description, category_id, department_id, location, is_anonymous, submission_token, visibility) 
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     // Convert boolean to integer for SQLite
@@ -247,7 +362,8 @@ app.post('/submissions', (req, res) => {
         department_id || null,
         location || null,
         anonymousFlag,
-        submissionToken
+        submissionToken,
+        chosenVisibility
       );
 
       // Log the initial status in history
@@ -716,6 +832,16 @@ app.post('/submissions/:id/reassign', requireReassignAccess, (req, res) => {
 //
 // The literal "token" path segment means this route can never be shadowed by
 // /submissions/:id/identity below, and neither shadows the other.
+//
+// This route deliberately has NO visibility filter, and must never grow one.
+// The token is a capability, not a privilege: the submitter was handed it once
+// precisely so they could follow their own grievance without an account, and a
+// private submission is exactly the case where they most need to. Scoping this
+// by visibility or by status would mean a Service request that got closed could
+// no longer be checked by the person who filed it, and the only way to fix that
+// would be to hand out a second, more powerful code. The listing's scope exists
+// to stop a row appearing in a public list; it has no business deciding what
+// the holder of a secret may read.
 app.get('/submissions/token/:token', (req, res) => {
   const token = req.params.token;
   const notFound = new RequestError(404, 'No submission found for that code.');

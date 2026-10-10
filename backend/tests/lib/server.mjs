@@ -81,9 +81,31 @@ export async function startTestServer({ port = 4474 } = {}) {
     }
     try {
       const res = await fetch(`${base}/departments`);
-      if (res.ok) { ready = true; break; }
-    } catch {
-      // not listening yet
+      if (res.ok) {
+        // The port answering is necessary but not sufficient: if something else
+        // is already listening here, our child has died on EADDRINUSE while this
+        // fetch succeeds against the stranger. The suite would then pass or fail
+        // against a server that is not ours, with the wrong database and possibly
+        // the wrong code, and the failure would point nowhere near the cause. So
+        // the child's liveness is re-checked the instant the port answers, and
+        // its own output has to look like our server's.
+        if (child.exitCode !== null) {
+          throw new Error(
+            `port ${port} was already in use by another process; ` +
+            `our test server exited (code ${child.exitCode}).\n${output}`,
+          );
+        }
+        if (output.includes('Backend server running on') && !output.includes(`http://localhost:${port}`)) {
+          throw new Error(`port ${port} is serving something other than our test server.\n${output}`);
+        }
+        ready = true;
+        break;
+      }
+    } catch (err) {
+      // A connect error just means it is not up yet. Anything else is a real
+      // problem (the port is taken, the wrong server answered) and must not be
+      // swallowed by the retry loop.
+      if (!(err instanceof TypeError)) throw err;
     }
     await new Promise((r) => setTimeout(r, 150));
   }

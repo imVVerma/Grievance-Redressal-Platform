@@ -8,7 +8,6 @@
 // Flags:
 //   --filter <substring>   run only suites whose name contains <substring>
 //   --port <n>             use a different port (default 4474)
-//   --keep-db              leave the throwaway database on disk for inspection
 
 import { setContext, suite } from './lib/harness.mjs';
 import { startTestServer } from './lib/server.mjs';
@@ -16,11 +15,13 @@ import { startTestServer } from './lib/server.mjs';
 import bounceSuite from './bounce.test.mjs';
 import regressionSuite from './regression.test.mjs';
 import frontendSuite from './frontend.test.mjs';
+import visibilitySuite from './visibility.test.mjs';
 
 const SUITES = [
   { name: 'bounce-back', run: bounceSuite },
   { name: 'regression', run: regressionSuite },
   { name: 'frontend', run: frontendSuite },
+  { name: 'visibility', run: visibilitySuite },
 ];
 
 const args = process.argv.slice(2);

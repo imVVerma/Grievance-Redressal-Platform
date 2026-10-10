@@ -158,18 +158,38 @@ export async function createSubmission(overrides = {}) {
     throw new Error(`harness: create failed: ${res.status} ${JSON.stringify(res.data)}`);
   }
   // The create route returns { id, message, submission_token, redacted } — not the
-  // full row. Re-read through the public listing to get the stored values.
-  const row = await rowById(res.data.id);
-  if (!row) throw new Error(`harness: created submission ${res.data.id} is not in the listing`);
+  // full row. Re-read through the token route, which is not visibility-scoped, so
+  // this works for a private or closed submission too. Going via the public
+  // listing instead would only see rows the anonymous caller is entitled to,
+  // which is the bug this helper would otherwise reintroduce.
+  const row = await rowByToken(res.data.submission_token);
+  if (!row) {
+    throw new Error(`harness: created submission ${res.data.id} is not readable by its token`);
+  }
   return { ...row, submission_token: res.data.submission_token, redacted: res.data.redacted };
 }
 
 /**
- * Read one submission. There is no GET /submissions/:id — the SPA catch-all
- * answers that path with HTML — so this filters the public listing.
+ * Read one submission by its token. Not scoped by visibility or status by
+ * design — that is the point of the token — so this is the way to read back a
+ * row the current caller could not otherwise see.
  */
-export async function rowById(id) {
-  const res = await get('/submissions');
+export async function rowByToken(token) {
+  const res = await get(`/submissions/token/${token}`);
+  return res.status === 200 && res.data ? res.data : null;
+}
+
+/**
+ * Read one submission by id, via the public listing. There is no
+ * GET /submissions/:id — the SPA catch-all answers that path with HTML — so
+ * this filters what the listing returns.
+ *
+ * Only finds rows the given caller is scoped to see, so a private submission
+ * will not be found unless you pass a session that is entitled to it, and a
+ * closed one not at all. Use rowByToken() to read a specific row back.
+ */
+export async function rowById(id, jar) {
+  const res = await get('/submissions?includeClosed=true', undefined, jar);
   if (res.status !== 200 || !Array.isArray(res.data)) return null;
   return res.data.find((r) => r.submission_id === id) ?? null;
 }

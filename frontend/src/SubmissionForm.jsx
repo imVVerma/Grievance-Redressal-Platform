@@ -1,6 +1,15 @@
 import { useEffect, useState } from "react";
 import { createSubmission, fetchCategories, fetchDepartments, previewRedaction } from "./api";
 
+// The default audience for each kind of grievance. Mirrors
+// DEFAULT_VISIBILITY_BY_TYPE on the server, which is what actually decides the
+// stored value — this only sets which way the checkbox starts, so the form and
+// the server cannot disagree about what a Service request defaults to.
+const DEFAULT_VISIBILITY_BY_TYPE = {
+  request: "private",
+  complaint: "public",
+};
+
 const initialForm = {
   submission_type: "request",
   title: "",
@@ -9,6 +18,7 @@ const initialForm = {
   department_id: "",
   location: "",
   is_anonymous: false,
+  visibility: DEFAULT_VISIBILITY_BY_TYPE.request,
 };
 
 // Exported on its own so it can be rendered and inspected in a test without
@@ -169,11 +179,19 @@ export default function SubmissionForm({ onSubmitted }) {
   function update(field, value) {
     setForm((prev) => {
       const next = { ...prev, [field]: value };
-      if (field === "submission_type" && next.category_id !== "") {
-        const stillValid = categories.some(
-          (c) => String(c.category_id) === String(next.category_id) && c.submission_type === value
-        );
-        if (!stillValid) next.category_id = "";
+      if (field === "submission_type") {
+        // Visibility follows the type, in the same place the category is
+        // re-validated, so switching type can never leave the checkbox showing
+        // the answer for the other kind. Deliberately not sticky: a stale
+        // private/public choice carried across a type change is a silent
+        // surprise, and the submitter can always override again afterwards.
+        next.visibility = DEFAULT_VISIBILITY_BY_TYPE[value];
+        if (next.category_id !== "") {
+          const stillValid = categories.some(
+            (c) => String(c.category_id) === String(next.category_id) && c.submission_type === value
+          );
+          if (!stillValid) next.category_id = "";
+        }
       }
       return next;
     });
@@ -372,6 +390,21 @@ export default function SubmissionForm({ onSubmitted }) {
         />
         <span>Submit Anonymously</span>
       </label>
+
+      <label className="checkbox-field">
+        <input
+          type="checkbox"
+          checked={form.visibility === "public"}
+          onChange={(e) => update("visibility", e.target.checked ? "public" : "private")}
+        />
+        <span>Show on public feed</span>
+      </label>
+      <p className="form-hint">
+        {form.visibility === "public"
+          ? "Anyone can see this on the submissions list, without needing a code."
+          : "Only the department handling it — plus the staff who triage it — will see this."}
+        {!form.is_anonymous && " Your name is not shown either way."}
+      </p>
 
       {error && <p className="form-error">{error}</p>}
 

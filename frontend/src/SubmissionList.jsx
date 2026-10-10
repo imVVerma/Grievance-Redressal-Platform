@@ -8,7 +8,7 @@ import {
 } from "./api";
 import StatusBadge from "./StatusBadge";
 import { labelForStatus, nextStatusFor } from "./statuses";
-import { canAdvanceStatus, canBounce, canReassign, everReassigns } from "./staffAccess";
+import { canAdvanceStatus, canBounce, canReassign, everReassigns, isSignedIn } from "./staffAccess";
 import { formatTimestamp } from "./datetime";
 
 // Pre-filled into the reason box so a one-click advance still records a usable
@@ -34,6 +34,7 @@ export default function SubmissionList({ refreshKey, session }) {
   const [submissions, setSubmissions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [typeFilter, setTypeFilter] = useState("all");
+  const [includeClosed, setIncludeClosed] = useState(false);
   // submission_id -> reason being typed. Absent means "use the suggestion".
   const [draftReasons, setDraftReasons] = useState({});
   const [busyId, setBusyId] = useState(null);
@@ -67,13 +68,16 @@ export default function SubmissionList({ refreshKey, session }) {
   // decision and a slow one should not block the other.
   const [busyAction, setBusyAction] = useState({});
 
+  // Closed rows are hidden by the server, not filtered here, so toggling this
+  // refetches rather than re-filtering: a row that exists but is not in scope
+  // for this viewer must stay absent, and only the server knows that.
   const load = useCallback(() => {
     setLoading(true);
-    return fetchSubmissions()
+    return fetchSubmissions({ includeClosed })
       .then(setSubmissions)
       .catch(() => setSubmissions([]))
       .finally(() => setLoading(false));
-  }, []);
+  }, [includeClosed]);
 
   useEffect(() => {
     load();
@@ -230,6 +234,14 @@ export default function SubmissionList({ refreshKey, session }) {
           <option value="request">Service requests</option>
           <option value="complaint">Complaints</option>
         </select>
+        <label className="checkbox-field">
+          <input
+            type="checkbox"
+            checked={includeClosed}
+            onChange={(e) => setIncludeClosed(e.target.checked)}
+          />
+          <span>Show closed</span>
+        </label>
       </div>
 
       {feedback && (
@@ -252,6 +264,17 @@ export default function SubmissionList({ refreshKey, session }) {
             <li key={s.submission_id} className="list-item">
               <div className="list-item-header">
                 <span className="list-item-title">{s.title}</span>
+                {isSignedIn(staff) && s.visibility === "private" && (
+                  // Staff-only, because this explains a row the viewer *can*
+                  // see. A public caller never receives a private row at all, so
+                  // there is nothing to explain to them.
+                  <span
+                    className="visibility-badge"
+                    title="Not shown to the public. Only staff who own or route this can see it."
+                  >
+                    Private
+                  </span>
+                )}
                 <StatusBadge status={s.status} />
               </div>
               <p className="list-item-description">{s.description}</p>

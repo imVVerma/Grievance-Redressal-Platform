@@ -27,8 +27,13 @@ async function errorMessage(res, fallback) {
   return fallback;
 }
 
-export async function fetchSubmissions() {
-  const res = await fetch(`${BASE_URL}/submissions`, WITH_CREDENTIALS);
+// `includeClosed` is a display preference, not a permission: the server scopes
+// visibility by session regardless, so passing it cannot reveal a private row
+// the caller is not entitled to. Omitted entirely when off, rather than sent as
+// "false", so the URL matches what the backend documents.
+export async function fetchSubmissions({ includeClosed = false } = {}) {
+  const query = includeClosed ? "?includeClosed=true" : "";
+  const res = await fetch(`${BASE_URL}/submissions${query}`, WITH_CREDENTIALS);
   if (!res.ok) throw new Error(await errorMessage(res, "Failed to load submissions"));
   return res.json();
 }

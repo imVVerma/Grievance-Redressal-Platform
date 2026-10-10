@@ -188,6 +188,43 @@ if (rowsWithoutToken.length > 0) {
   }
 }
 
+// Who may see a submission in the public listing, independent of its status.
+//
+// This is a display scope, not a secrecy control: a submitter's token still
+// reaches their own submission whatever this says, and staff roles widen the
+// audience. What it does decide is whether a row appears in GET /submissions
+// for a caller who is not the submitter.
+//
+// Idempotent, same discipline as the two migrations above: PRAGMA table_info
+// decides whether the column exists, so this runs on every boot against both
+// fresh and pre-existing databases. That guard is load-bearing rather than
+// cosmetic — SQLite rejects the ALTER outright with "duplicate column name",
+// which would turn a restart into a crash.
+//
+// NOT NULL DEFAULT 'public' is backfilling-safe, and deliberately so: every
+// submission that predates this column becomes 'public' rather than NULL.
+// Nothing here can be read as "unset", because the storage layer will not allow
+// it to be unset. The CHECK is what makes this a closed vocabulary in the
+// database rather than only a convention in server.js.
+//
+// Note the schema default and the server default are not the same thing, and do
+// not need to be: the schema default is the fallback for rows that already
+// existed. New rows get 'public'/'private' from submission_type, chosen in
+// POST /submissions, because a Service request is about one person's specific
+// situation and a General complaint is an argument we would rather let the
+// whole campus see. Rows written before this column existed keep 'public',
+// since that was the only audience that existed at the time.
+const submissionColumns = new Set(
+  db.prepare('PRAGMA table_info(submissions)').all().map((column) => column.name)
+);
+
+if (!submissionColumns.has('visibility')) {
+  db.exec(
+    `ALTER TABLE submissions ADD COLUMN visibility TEXT NOT NULL DEFAULT 'public'
+       CHECK (visibility IN ('public','private'))`
+  );
+}
+
 // The only table that maps a submission to a real person. It is deliberately
 // never joined in the normal submissions listing or creation path — that
 // separation is the entire point, so anonymity must not depend on a query author

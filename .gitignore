@@ -25,3 +25,4 @@ pnpm-debug.log*
 *.db-shm
 *.db-wal
 backend/gap.db
+backend/.env
