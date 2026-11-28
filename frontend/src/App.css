@@ -391,12 +391,12 @@
   white-space: nowrap;
 }
 
-.status-submitted { background-color: var(--status-submitted); }
-.status-acknowledged { background-color: var(--status-acknowledged); }
-.status-in_progress { background-color: var(--status-in_progress); }
-.status-pending_council_review { background-color: var(--status-pending_council_review); }
-.status-resolved { background-color: var(--status-resolved); }
-.status-closed { background-color: var(--status-closed); }
+.status-badge.status-submitted { background-color: var(--status-submitted); }
+.status-badge.status-acknowledged { background-color: var(--status-acknowledged); }
+.status-badge.status-in_progress { background-color: var(--status-in_progress); }
+.status-badge.status-pending_council_review { background-color: var(--status-pending_council_review); }
+.status-badge.status-resolved { background-color: var(--status-resolved); }
+.status-badge.status-closed { background-color: var(--status-closed); }
 
 /* Explains why a staff member is looking at a row the public cannot see.
    Outlined rather than filled, so it reads as an annotation next to the
@@ -1157,4 +1157,317 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
   }
+}
+
+/* --- Student Portal Polish (Phase 1A) --- */
+
+.privacy-banner {
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  background: var(--color-teal-wash);
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--primary);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--text-main);
+}
+
+.choice-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+}
+
+.choice-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius);
+  background: var(--color-input);
+  color: var(--text-main);
+  cursor: pointer;
+  user-select: none;
+  transition: border-color var(--transition), background-color var(--transition),
+    box-shadow var(--transition);
+}
+
+.choice-card:hover {
+  border-color: var(--primary);
+  background: var(--color-teal-wash);
+}
+
+.choice-card:has(input:checked) {
+  border-color: var(--primary);
+  background: var(--color-teal-wash);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
+.choice-card input[type="radio"] {
+  align-self: flex-start;
+  width: 16px;
+  height: 16px;
+  margin: 0 0 4px 0;
+  accent-color: var(--primary);
+}
+
+.choice-card-title {
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: var(--text-heading);
+}
+
+.choice-card-sub {
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.field-label-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  width: 100%;
+}
+
+.char-count {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--text-faint);
+}
+
+.token-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.token-download,
+.token-track-now {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: var(--radius);
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--transition), color var(--transition),
+    border-color var(--transition);
+}
+
+.token-download {
+  background: var(--color-input);
+  color: var(--text-main);
+  border: 1px solid var(--color-border-control);
+}
+
+.token-download:hover {
+  background: var(--color-teal-wash);
+  border-color: var(--primary);
+  color: var(--primary-hover);
+}
+
+.token-track-now {
+  background: var(--primary);
+  color: var(--color-white);
+  border: 1px solid var(--primary);
+}
+
+.token-track-now:hover {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+}
+
+.token-dismiss-confirm {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--color-warning-bg);
+  border: 1px solid var(--color-warning-line);
+  color: var(--color-warning-dark);
+  font-size: 0.85rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.token-dismiss-confirm-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.token-dismiss-yes,
+.token-dismiss-cancel {
+  padding: 6px 12px;
+  border-radius: var(--radius-label);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.token-dismiss-yes {
+  background: var(--color-error);
+  color: var(--color-white);
+  border: 1px solid var(--color-error);
+}
+
+.token-dismiss-cancel {
+  background: var(--color-input);
+  color: var(--text-main);
+  border: 1px solid var(--color-border-control);
+}
+
+.status-stepper {
+  list-style: none;
+  padding: 14px 12px;
+  margin: 18px 0 8px 0;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  background: var(--color-input);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.status-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  font-size: 0.74rem;
+  color: var(--text-faint);
+}
+
+.status-step-dot {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 0.75rem;
+  border: 1.5px solid var(--color-border-control);
+  background: var(--color-input);
+  color: var(--text-muted);
+}
+
+.status-step.done .status-step-dot {
+  background: var(--color-success);
+  border-color: var(--color-success);
+  color: var(--color-white);
+}
+
+.status-step.done .status-step-label {
+  color: var(--text-main);
+}
+
+.status-step.current .status-step-dot {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--color-white);
+}
+
+.status-step.current .status-step-label {
+  color: var(--text-heading);
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .choice-cards {
+    grid-template-columns: 1fr;
+  }
+
+  .status-stepper {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: 12px;
+  }
+}
+
+/* --- Photo Attachments (Phase 1B) --- */
+
+.attachment-picker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px dashed var(--color-border-control);
+  border-radius: var(--radius);
+  background: var(--color-input);
+  color: var(--text-main);
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color var(--transition), background-color var(--transition);
+}
+
+.attachment-picker:hover {
+  border-color: var(--primary);
+  background: var(--color-teal-wash);
+}
+
+.attachment-picker input[type="file"] {
+  display: none;
+}
+
+.attachment-preview-grid,
+.attachment-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.attachment-thumb-card,
+.attachment-item {
+  position: relative;
+  width: 88px;
+  height: 88px;
+  border-radius: var(--radius);
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  background: var(--color-input);
+  display: block;
+}
+
+.attachment-thumb-card img,
+.attachment-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.attachment-remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: none;
+  background: var(--color-graphite-dark);
+  color: var(--color-white);
+  font-size: 0.9rem;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.85;
+}
+
+.attachment-remove:hover {
+  opacity: 1;
 }

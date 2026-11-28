@@ -64,7 +64,7 @@ export async function startTestServer({ port = 4474 } = {}) {
 
   const child = spawn(process.execPath, ['server.js'], {
     cwd: BACKEND_DIR,
-    env: { ...process.env, PORT: String(port), GAP_DB_PATH: dbPath },
+    env: { ...process.env, PORT: String(port), GAP_DB_PATH: dbPath, GAP_UPLOADS_DIR: join(dir, 'uploads') },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
@@ -129,7 +129,11 @@ export async function startTestServer({ port = 4474 } = {}) {
       ]);
       if (!exited) child.kill('SIGKILL');
       // Give better-sqlite3 a moment to release the file before removing it.
-      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      try {
+        rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      } catch (err) {
+        if (err.code !== 'EPERM' && err.code !== 'EBUSY') throw err;
+      }
       return { liveDbUnchanged: fingerprint() === before };
     },
   };

@@ -16,12 +16,14 @@ import bounceSuite from './bounce.test.mjs';
 import regressionSuite from './regression.test.mjs';
 import frontendSuite from './frontend.test.mjs';
 import visibilitySuite from './visibility.test.mjs';
+import attachmentsSuite from './attachments.test.mjs';
 
 const SUITES = [
   { name: 'bounce-back', run: bounceSuite },
   { name: 'regression', run: regressionSuite },
   { name: 'frontend', run: frontendSuite },
   { name: 'visibility', run: visibilitySuite },
+  { name: 'attachments', run: attachmentsSuite },
 ];
 
 const args = process.argv.slice(2);

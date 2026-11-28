@@ -73,8 +73,14 @@ function StaffSessionIndicator({ session, busy, onLogout }) {
   );
 }
 
+function initialTrackCodeFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  return params.get("track")?.trim() ?? "";
+}
+
 export default function App() {
-  const [view, setView] = useState("submit"); // "submit" | "browse" | "track"
+  const [trackCode, setTrackCode] = useState(initialTrackCodeFromUrl);
+  const [view, setView] = useState(() => (initialTrackCodeFromUrl() ? "track" : "submit")); // "submit" | "browse" | "track"
   const [refreshKey, setRefreshKey] = useState(0);
   // The one and only copy of session state in the frontend. The header
   // indicator and SubmissionList's action rows both read this one value, so
@@ -114,6 +120,11 @@ export default function App() {
     // on the form: the submitter still has to read and copy their tracking
     // code, and navigating away would hide it before they can.
     setRefreshKey((k) => k + 1);
+  }
+
+  function handleTrackToken(token) {
+    setTrackCode(token);
+    setView("track");
   }
 
   // Called by the sign-in page once POST /staff/login has succeeded.
@@ -210,11 +221,13 @@ export default function App() {
       </header>
 
       <main className="app-main">
-        {view === "submit" && <SubmissionForm onSubmitted={handleSubmitted} />}
+        {view === "submit" && (
+          <SubmissionForm onSubmitted={handleSubmitted} onTrackToken={handleTrackToken} />
+        )}
         {view === "browse" && (
           <SubmissionList refreshKey={refreshKey} session={session} />
         )}
-        {view === "track" && <TrackSubmission />}
+        {view === "track" && <TrackSubmission initialCode={trackCode} />}
       </main>
     </div>
   );

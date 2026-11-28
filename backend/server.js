@@ -1,12 +1,28 @@
 const express = require('express');
 const cors = require('cors');
 const crypto = require('crypto');
+const path = require('path');
+const fs = require('fs');
+const multer = require('multer');
 const db = require('./db');
 const auth = require('./auth');
 const { presentSubmission, presentSubmissions, presentHistory } = require('./privacy');
 const { redactNames, previewRedaction } = require('./redact');
+const {
+  MAX_FILE_SIZE_BYTES,
+  MAX_FILES_PER_SUBMISSION,
+  saveSanitizedImage,
+  uploadsDir,
+} = require('./attachments');
 
 const app = express();
+const uploadAttachments = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: MAX_FILE_SIZE_BYTES,
+    files: MAX_FILES_PER_SUBMISSION,
+  },
+});
 
 // --- CORS ------------------------------------------------------------------
 // The SPA is served from a different origin (Vite on :5173), so staff sessions
@@ -156,6 +172,41 @@ const VISIBILITY_SCOPE_SQL = {
 // downstream — an over-broad res.json, a debug log, an exception handler that
 // echoes the rows — publishes rows the caller was never entitled to. Rows that
 // should not be seen are never selected.
+function attachmentsForIds(ids) {
+  const byId = new Map();
+  if (!ids.length) return byId;
+  const placeholders = ids.map(() => '?').join(',');
+  const rows = db
+    .prepare(
+      `SELECT attachment_id, submission_id, mime_type, size_bytes
+       FROM submission_attachments
+       WHERE submission_id IN (${placeholders})
+       ORDER BY attachment_id ASC`
+    )
+    .all(...ids);
+
+  for (const row of rows) {
+    const list = byId.get(row.submission_id) || [];
+    list.push({
+      attachment_id: row.attachment_id,
+      mime_type: row.mime_type,
+      size_bytes: row.size_bytes,
+      url: `/attachments/${row.attachment_id}`,
+    });
+    byId.set(row.submission_id, list);
+  }
+  return byId;
+}
+
+function withAttachments(submissions) {
+  const ids = submissions.map((s) => s.submission_id);
+  const byId = attachmentsForIds(ids);
+  return submissions.map((s) => ({
+    ...s,
+    attachments: byId.get(s.submission_id) || [],
+  }));
+}
+
 app.get('/submissions', (req, res) => {
   try {
     // The one existing source of "who is asking". /staff/me already returns
@@ -210,7 +261,7 @@ app.get('/submissions', (req, res) => {
       )
       .all(...params);
 
-    res.json(presentSubmissions(submissions));
+    res.json(withAttachments(presentSubmissions(submissions)));
   } catch (error) {
     console.error('GET /submissions failed:', error);
     res.status(500).json({ error: 'Could not load submissions.' });
@@ -947,7 +998,12 @@ app.get('/submissions/token/:token', (req, res) => {
 
     // A history row inherits the parent submission's anonymity, so an anonymous
     // submission's timeline is bucketed to the hour as well.
-    res.json({ ...submission, history: presentHistory(history, submission.is_anonymous) });
+    const attachments = attachmentsForIds([submissionId]).get(submissionId) || [];
+    res.json({
+      ...submission,
+      attachments,
+      history: presentHistory(history, submission.is_anonymous),
+    });
   } catch (error) {
     if (error instanceof RequestError) {
       return res.status(error.status).json({ error: error.message });
@@ -1014,10 +1070,136 @@ app.get('/submissions/:id/identity', auth.requireRole(auth.ROLES.ADMIN), (req, r
   }
 });
 
+// Upload up to 3 image attachments for a submission using its secret token.
+// Only the token holder can attach files; EXIF/GPS metadata is stripped before saving.
+app.post(
+  '/submissions/token/:token/attachments',
+  uploadAttachments.array('files', MAX_FILES_PER_SUBMISSION),
+  (req, res) => {
+    const token = req.params.token;
+    try {
+      if (typeof token !== 'string' || !/^[0-9a-f]{32}$/.test(token)) {
+        throw new RequestError(404, 'No submission found for that code.');
+      }
+      const submission = db
+        .prepare('SELECT submission_id FROM submissions WHERE submission_token = ?')
+        .get(token);
+      if (!submission) {
+        throw new RequestError(404, 'No submission found for that code.');
+      }
+
+      const files = req.files || [];
+      if (files.length === 0) {
+        throw badRequest('Select at least one image to upload.');
+      }
+
+      const existingCount = db
+        .prepare('SELECT COUNT(*) AS cnt FROM submission_attachments WHERE submission_id = ?')
+        .get(submission.submission_id).cnt;
+      if (existingCount + files.length > MAX_FILES_PER_SUBMISSION) {
+        throw badRequest(`At most ${MAX_FILES_PER_SUBMISSION} images can be attached per submission.`);
+      }
+
+      const insert = db.prepare(`
+        INSERT INTO submission_attachments (submission_id, stored_name, mime_type, size_bytes)
+        VALUES (?, ?, ?, ?)
+      `);
+
+      const saved = [];
+      for (const file of files) {
+        const result = saveSanitizedImage(file.buffer);
+        if (!result) {
+          throw badRequest('Only valid JPEG, PNG, or WebP images are allowed.');
+        }
+        const info = insert.run(
+          submission.submission_id,
+          result.storedName,
+          result.mimeType,
+          result.sizeBytes
+        );
+        saved.push({
+          attachment_id: Number(info.lastInsertRowid),
+          mime_type: result.mimeType,
+          size_bytes: result.sizeBytes,
+          url: `/attachments/${Number(info.lastInsertRowid)}`,
+        });
+      }
+
+      res.status(201).json({ attachments: saved });
+    } catch (error) {
+      if (error instanceof RequestError) {
+        return res.status(error.status).json({ error: error.message });
+      }
+      console.error('POST /submissions/token/:token/attachments failed:', error);
+      res.status(500).json({ error: 'Could not save attachments.' });
+    }
+  }
+);
+
+// Scoped attachment serving: public submissions are readable by anyone,
+// private submissions only by entitled staff or the holder of ?token=.
+app.get('/attachments/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const notFound = new RequestError(404, 'Attachment not found.');
+  try {
+    if (!Number.isInteger(id) || id <= 0) throw notFound;
+
+    const row = db
+      .prepare(`
+        SELECT a.stored_name, a.mime_type, s.visibility, s.department_id, s.submission_token
+        FROM submission_attachments a
+        JOIN submissions s ON s.submission_id = a.submission_id
+        WHERE a.attachment_id = ?
+      `)
+      .get(id);
+    if (!row) throw notFound;
+
+    if (row.visibility !== 'public') {
+      const tokenParam = typeof req.query.token === 'string' ? req.query.token.trim() : '';
+      const hasToken = tokenParam && tokenParam === row.submission_token;
+      if (!hasToken) {
+        const { role, department_id: staffDept } = auth.describeSession(req);
+        const allowedStaff =
+          role === auth.ROLES.TRIAGE ||
+          role === auth.ROLES.COUNCIL ||
+          role === auth.ROLES.ADMIN ||
+          (role === auth.ROLES.DEPARTMENT_STAFF &&
+            staffDept != null &&
+            row.department_id != null &&
+            Number(staffDept) === Number(row.department_id));
+        if (!allowedStaff) throw notFound;
+      }
+    }
+
+    const filePath = path.join(uploadsDir(), row.stored_name);
+    if (!fs.existsSync(filePath)) throw notFound;
+
+    res.setHeader('Content-Type', row.mime_type);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.sendFile(filePath);
+  } catch (error) {
+    if (error instanceof RequestError) {
+      return res.status(error.status).json({ error: error.message });
+    }
+    console.error(`GET /attachments/${req.params.id} failed:`, error);
+    res.status(500).json({ error: 'Could not load attachment.' });
+  }
+});
+
 // Terminal error handler: keeps every response JSON, including for a malformed
 // request body, and never exposes internal error details to the client.
 app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
+  if (error instanceof multer.MulterError) {
+    if (error.code === 'LIMIT_FILE_SIZE') {
+      return res.status(400).json({ error: 'Each image must be 5 MB or smaller.' });
+    }
+    if (error.code === 'LIMIT_FILE_COUNT') {
+      return res.status(400).json({ error: `At most ${MAX_FILES_PER_SUBMISSION} images can be attached.` });
+    }
+    return res.status(400).json({ error: error.message });
+  }
   if (error instanceof RequestError) {
     return res.status(error.status).json({ error: error.message });
   }

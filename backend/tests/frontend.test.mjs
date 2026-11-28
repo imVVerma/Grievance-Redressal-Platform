@@ -13,7 +13,7 @@
 
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { allJars, createSubmission, patch, rowByToken } from './lib/harness.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -25,7 +25,7 @@ const frontendRequire = createRequire(join(FRONTEND_DIR, 'package.json'));
 /** Resolve a frontend dependency and import it, with a message that says what to do. */
 async function fromFrontend(name) {
   try {
-    return await import(frontendRequire.resolve(name));
+    return await import(pathToFileURL(frontendRequire.resolve(name)).href);
   } catch (err) {
     throw new Error(
       `frontend suite needs "${name}" from ${FRONTEND_DIR}. Run: (cd frontend && npm install)`,

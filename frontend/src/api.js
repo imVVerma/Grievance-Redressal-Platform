@@ -168,3 +168,25 @@ export async function staffLogout() {
   if (!res.ok) throw new Error(await errorMessage(res, "Could not sign out"));
   return res.json();
 }
+
+export async function uploadSubmissionAttachments(token, files) {
+  const formData = new FormData();
+  for (const file of files) {
+    formData.append("files", file);
+  }
+  const res = await fetch(`${BASE_URL}/submissions/token/${encodeURIComponent(token)}/attachments`, {
+    method: "POST",
+    body: formData,
+    ...WITH_CREDENTIALS,
+  });
+  if (!res.ok) throw new Error(await errorMessage(res, "Failed to upload attachments"));
+  return res.json();
+}
+
+export function attachmentUrl(url, token) {
+  if (!url) return "";
+  const full = url.startsWith("http") ? url : `${BASE_URL}${url}`;
+  if (!token) return full;
+  const sep = full.includes("?") ? "&" : "?";
+  return `${full}${sep}token=${encodeURIComponent(token)}`;
+}

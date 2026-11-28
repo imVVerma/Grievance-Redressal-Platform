@@ -1,14 +1,51 @@
-import { useState } from "react";
-import { lookupSubmissionByToken } from "./api";
+import { useCallback, useEffect, useState } from "react";
+import { attachmentUrl, lookupSubmissionByToken } from "./api";
 import StatusBadge from "./StatusBadge";
 import { labelForStatus } from "./statuses";
 import { formatTimestamp } from "./datetime";
 
+const LIFECYCLE_STEPS = [
+  "submitted",
+  "acknowledged",
+  "in_progress",
+  "pending_council_review",
+  "resolved",
+  "closed",
+];
+
+function StatusStepper({ currentStatus }) {
+  const activeIdx = LIFECYCLE_STEPS.indexOf(currentStatus);
+
+  return (
+    <ol className="status-stepper" aria-label="Submission progress">
+      {LIFECYCLE_STEPS.map((step, idx) => {
+        const state =
+          activeIdx === -1
+            ? "upcoming"
+            : idx < activeIdx
+            ? "done"
+            : idx === activeIdx
+            ? "current"
+            : "upcoming";
+        return (
+          <li key={step} className={`status-step ${state}`}>
+            <span className="status-step-dot" aria-hidden="true">
+              {state === "done" ? "✓" : idx + 1}
+            </span>
+            <span className="status-step-label">{labelForStatus(step)}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 // The submitted code, pasted back in. Kept in a plain uncontrolled-ish input
 // because the value is a 32-character opaque string the user copies from
 // elsewhere — there is nothing to validate beyond "did the server find it".
-export function TrackResult({ submission }) {
+export function TrackResult({ submission, token }) {
   const history = submission.history ?? [];
+  const attachments = submission.attachments ?? [];
 
   return (
     <div className="track-result">
@@ -29,6 +66,27 @@ export function TrackResult({ submission }) {
         <span>{submission.submission_type === "request" ? "Request" : "Complaint"}</span>
         <span>Submitted {formatTimestamp(submission.created_at)}</span>
       </div>
+
+      {attachments.length > 0 && (
+        <div className="attachment-grid" aria-label="Attached photos">
+          {attachments.map((att, idx) => {
+            const src = attachmentUrl(att.url, token);
+            return (
+              <a
+                key={att.attachment_id}
+                href={src}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="attachment-item"
+              >
+                <img src={src} alt={`Submitted evidence ${idx + 1}`} loading="lazy" />
+              </a>
+            );
+          })}
+        </div>
+      )}
+
+      <StatusStepper currentStatus={submission.status} />
 
       <h3 className="track-timeline-heading">Progress</h3>
       {history.length === 0 ? (
@@ -86,16 +144,15 @@ export function TrackResult({ submission }) {
   );
 }
 
-export default function TrackSubmission() {
-  const [code, setCode] = useState("");
+export default function TrackSubmission({ initialCode = "" }) {
+  const [code, setCode] = useState(initialCode);
   const [loading, setLoading] = useState(false);
   const [submission, setSubmission] = useState(null);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState(null);
 
-  async function handleLookup(e) {
-    e.preventDefault();
-    const trimmed = code.trim();
+  const runLookup = useCallback(async (rawCode) => {
+    const trimmed = String(rawCode ?? "").trim();
 
     if (!trimmed) {
       setError("Paste the code you were given when you submitted.");
@@ -122,6 +179,17 @@ export default function TrackSubmission() {
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  useEffect(() => {
+    if (!initialCode) return;
+    setCode(initialCode);
+    runLookup(initialCode);
+  }, [initialCode, runLookup]);
+
+  async function handleLookup(e) {
+    e.preventDefault();
+    await runLookup(code);
   }
 
   return (
@@ -152,7 +220,7 @@ export default function TrackSubmission() {
         </button>
       </form>
 
-      {submission && <TrackResult submission={submission} />}
+      {submission && <TrackResult submission={submission} token={code.trim()} />}
     </div>
   );
 }

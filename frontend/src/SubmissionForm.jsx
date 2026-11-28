@@ -1,5 +1,15 @@
 import { useEffect, useState } from "react";
-import { createSubmission, fetchCategories, fetchDepartments, previewRedaction } from "./api";
+import {
+  createSubmission,
+  fetchCategories,
+  fetchDepartments,
+  previewRedaction,
+  uploadSubmissionAttachments,
+} from "./api";
+
+const MAX_ATTACHMENT_COUNT = 3;
+const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
+const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 // The default audience for each kind of grievance. Mirrors
 // DEFAULT_VISIBILITY_BY_TYPE on the server, which is what actually decides the
@@ -62,14 +72,39 @@ export function RedactionPreview({ preview, onConfirm, onEdit, busy }) {
 
 // Exported on its own so it can be rendered and inspected in a test without
 // driving the whole form.
-export function TokenReceipt({ token, wasAnonymous, copied, copyFailed, redacted, onCopy, onDismiss }) {
+export function TokenReceipt({
+  token,
+  title,
+  submissionType,
+  wasAnonymous,
+  copied,
+  copyFailed,
+  downloaded,
+  redacted,
+  onCopy,
+  onDownload,
+  onTrack,
+  onDismiss,
+}) {
+  const [confirmingDismiss, setConfirmingDismiss] = useState(false);
+  const saved = copied || downloaded;
+
+  function handleDismissClick() {
+    if (!saved && !confirmingDismiss) {
+      setConfirmingDismiss(true);
+      return;
+    }
+    setConfirmingDismiss(false);
+    onDismiss();
+  }
+
   return (
     <div className="token-receipt" role="status">
       <h3 className="token-receipt-title">Save this code to check your status later</h3>
       <p className="token-receipt-note">
         {wasAnonymous
-          ? "You submitted anonymously, so this code is the only way to find this submission again. Copy it somewhere safe — we cannot show it to you a second time."
-          : "Copy this code somewhere safe — we cannot show it to you a second time, and it is the only way to check this submission's progress."}
+          ? "You submitted anonymously, so this code is the only way to find this submission again. Copy or save it somewhere safe — we cannot show it to you a second time."
+          : "Copy or save this code somewhere safe — we cannot show it to you a second time, and it is the only way to check this submission's progress."}
       </p>
 
       <div className="token-row">
@@ -82,7 +117,7 @@ export function TokenReceipt({ token, wasAnonymous, copied, copyFailed, redacted
           onFocus={(e) => e.target.select()}
         />
         <button type="button" className="token-copy" onClick={onCopy}>
-          {copied ? "Copied" : "Copy code"}
+          {copied ? "Copied!" : "Copy code"}
         </button>
       </div>
 
@@ -100,9 +135,44 @@ export function TokenReceipt({ token, wasAnonymous, copied, copyFailed, redacted
         </p>
       )}
 
-      <button type="button" className="token-dismiss" onClick={onDismiss}>
-        Dismiss
-      </button>
+      <div className="token-actions">
+        {onDownload && (
+          <button
+            type="button"
+            className="token-download"
+            onClick={() => onDownload({ token, title, submissionType })}
+          >
+            {downloaded ? "Receipt saved (.txt)" : "Save receipt (.txt)"}
+          </button>
+        )}
+        {onTrack && (
+          <button type="button" className="token-track-now" onClick={() => onTrack(token)}>
+            Track status now →
+          </button>
+        )}
+      </div>
+
+      {confirmingDismiss ? (
+        <div className="token-dismiss-confirm">
+          <span>You haven&apos;t copied or saved your code yet. Dismiss anyway?</span>
+          <div className="token-dismiss-confirm-actions">
+            <button type="button" className="token-dismiss-yes" onClick={handleDismissClick}>
+              Yes, dismiss
+            </button>
+            <button
+              type="button"
+              className="token-dismiss-cancel"
+              onClick={() => setConfirmingDismiss(false)}
+            >
+              Go back
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" className="token-dismiss" onClick={handleDismissClick}>
+          Dismiss
+        </button>
+      )}
     </div>
   );
 }
@@ -122,7 +192,7 @@ const VISIBILITY_HINTS = {
   public: "Anyone can see this on the submissions list, without needing a code.",
 };
 
-export default function SubmissionForm({ onSubmitted }) {
+export default function SubmissionForm({ onSubmitted, onTrackToken }) {
   const [form, setForm] = useState(initialForm);
   const [submitting, setSubmitting] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -132,6 +202,10 @@ export default function SubmissionForm({ onSubmitted }) {
   const [receipt, setReceipt] = useState(null);
   const [copied, setCopied] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
+  const [downloaded, setDownloaded] = useState(false);
+  // Pending photo evidence selected by the student before submitting: [{ file, previewUrl }].
+  const [attachments, setAttachments] = useState([]);
+  const [uploadWarning, setUploadWarning] = useState(null);
   // Set only when the server says it would mask something. While it is held,
   // nothing has been submitted — the user still has the final say.
   const [preview, setPreview] = useState(null);
@@ -233,8 +307,71 @@ export default function SubmissionForm({ onSubmitted }) {
     }
   }
 
+  function handleDownload({ token, title, submissionType }) {
+    const typeLabel = submissionType === "request" ? "Service Request" : "General Complaint";
+    const trackingUrl = `${window.location.origin}/?track=${encodeURIComponent(token)}`;
+    const content = [
+      "Campus Grievance Redressal — Submission Receipt",
+      "================================================",
+      `Type:          ${typeLabel}`,
+      `Title:         ${title}`,
+      `Tracking Code: ${token}`,
+      `Track URL:     ${trackingUrl}`,
+      `Saved At:      ${new Date().toLocaleString()}`,
+      "",
+      "Keep this file safe. Your tracking code is the only way to check status",
+      "updates without an account.",
+      "",
+    ].join("\n");
+
+    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `grievance-receipt-${token.slice(0, 8)}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setDownloaded(true);
+  }
+
+  function handleFilesSelected(e) {
+    const picked = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (!picked.length) return;
+
+    setError(null);
+    const next = [...attachments];
+    for (const file of picked) {
+      if (next.length >= MAX_ATTACHMENT_COUNT) {
+        setError(`You can attach up to ${MAX_ATTACHMENT_COUNT} images per submission.`);
+        break;
+      }
+      if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+        setError("Only JPEG, PNG, or WebP images are supported.");
+        continue;
+      }
+      if (file.size > MAX_ATTACHMENT_BYTES) {
+        setError("Each image must be 5 MB or smaller.");
+        continue;
+      }
+      next.push({ file, previewUrl: URL.createObjectURL(file) });
+    }
+    setAttachments(next);
+  }
+
+  function removeAttachment(index) {
+    setAttachments((prev) => {
+      const target = prev[index];
+      if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((_, i) => i !== index);
+    });
+  }
+
   async function doSubmit(title, description) {
     try {
+      setUploadWarning(null);
       const created = await createSubmission({
         ...form,
         title,
@@ -242,8 +379,29 @@ export default function SubmissionForm({ onSubmitted }) {
         category_id: form.category_id || null,
         department_id: form.department_id || null,
       });
+
+      if (attachments.length > 0) {
+        try {
+          await uploadSubmissionAttachments(
+            created.submission_token,
+            attachments.map((a) => a.file)
+          );
+        } catch (uploadErr) {
+          setUploadWarning(
+            `Your submission was saved, but the photos could not be uploaded: ${uploadErr.message}`
+          );
+        }
+      }
+
+      for (const item of attachments) {
+        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+      }
+      setAttachments([]);
+
       setReceipt({
         token: created.submission_token,
+        title,
+        submissionType: form.submission_type,
         wasAnonymous: form.is_anonymous,
         // The server redacts again on the way in, so this can be true even when
         // the preview found nothing — the last edit may have slipped a name past
@@ -252,6 +410,7 @@ export default function SubmissionForm({ onSubmitted }) {
       });
       setCopied(false);
       setCopyFailed(false);
+      setDownloaded(false);
       setForm(initialForm);
       setPreview(null);
       // previewFailed is intentionally NOT cleared here: the notice stays while
@@ -335,8 +494,13 @@ export default function SubmissionForm({ onSubmitted }) {
 
   return (
     <form onSubmit={handleSubmit} className="submission-form" data-testid="submission-form">
-      <div className="field-row">
-        <label>
+      <div className="privacy-banner" role="note">
+        <strong>Anonymous by design:</strong> No name, email, or IP is stored. Any person
+        names you type are automatically masked before saving.
+      </div>
+
+      <div className="choice-cards">
+        <label className="choice-card">
           <input
             type="radio"
             name="submission_type"
@@ -344,9 +508,10 @@ export default function SubmissionForm({ onSubmitted }) {
             checked={form.submission_type === "request"}
             onChange={() => update("submission_type", "request")}
           />
-          Service request
+          <span className="choice-card-title">Service request</span>
+          <span className="choice-card-sub">Repairs, cleaning, or maintenance</span>
         </label>
-        <label>
+        <label className="choice-card">
           <input
             type="radio"
             name="submission_type"
@@ -354,27 +519,36 @@ export default function SubmissionForm({ onSubmitted }) {
             checked={form.submission_type === "complaint"}
             onChange={() => update("submission_type", "complaint")}
           />
-          General complaint
+          <span className="choice-card-title">General complaint</span>
+          <span className="choice-card-sub">Service, rule, or campus-wide issue</span>
         </label>
       </div>
 
       <p className="form-hint">{TYPE_DESCRIPTIONS[form.submission_type]}</p>
 
       <label className="field">
-        Title
+        <span className="field-label-row">
+          <span>Title</span>
+          <span className="char-count">{form.title.length}/120</span>
+        </span>
         <input
           type="text"
           value={form.title}
+          maxLength={120}
           onChange={(e) => update("title", e.target.value)}
           placeholder="A short summary of the issue"
         />
       </label>
 
       <label className="field">
-        Description
+        <span className="field-label-row">
+          <span>Description</span>
+          <span className="char-count">{form.description.length}/2000</span>
+        </span>
         <textarea
           rows={4}
           value={form.description}
+          maxLength={2000}
           onChange={(e) => update("description", e.target.value)}
           placeholder="Describe the issue in detail"
         />
@@ -430,8 +604,8 @@ export default function SubmissionForm({ onSubmitted }) {
 
       <fieldset className="visibility-choice">
         <legend>Who does this affect?</legend>
-        <div className="field-row">
-          <label>
+        <div className="choice-cards">
+          <label className="choice-card">
             <input
               type="radio"
               name="visibility"
@@ -439,9 +613,10 @@ export default function SubmissionForm({ onSubmitted }) {
               checked={form.visibility === "private"}
               onChange={() => update("visibility", "private")}
             />
-            {VISIBILITY_LABELS.private}
+            <span className="choice-card-title">{VISIBILITY_LABELS.private}</span>
+            <span className="choice-card-sub">Visible only to assigned staff &amp; triage</span>
           </label>
-          <label>
+          <label className="choice-card">
             <input
               type="radio"
               name="visibility"
@@ -449,11 +624,57 @@ export default function SubmissionForm({ onSubmitted }) {
               checked={form.visibility === "public"}
               onChange={() => update("visibility", "public")}
             />
-            {VISIBILITY_LABELS.public}
+            <span className="choice-card-title">{VISIBILITY_LABELS.public}</span>
+            <span className="choice-card-sub">Listed on the public campus board</span>
           </label>
         </div>
       </fieldset>
       <p className="form-hint">{VISIBILITY_HINTS[form.visibility]}</p>
+
+      <div className="field attachment-field">
+        <span className="field-label-row">
+          <span>Photo evidence (optional)</span>
+          <span className="char-count">
+            {attachments.length}/{MAX_ATTACHMENT_COUNT}
+          </span>
+        </span>
+        <label className="attachment-picker">
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            multiple
+            disabled={busy || attachments.length >= MAX_ATTACHMENT_COUNT}
+            onChange={handleFilesSelected}
+          />
+          <span>
+            {attachments.length >= MAX_ATTACHMENT_COUNT
+              ? "Maximum 3 photos attached"
+              : "Add photos (JPEG, PNG, WebP · max 5 MB each)"}
+          </span>
+        </label>
+        <span className="field-hint">
+          EXIF and GPS metadata are stripped automatically before saving.
+        </span>
+        {attachments.length > 0 && (
+          <div className="attachment-preview-grid">
+            {attachments.map((item, idx) => (
+              <div key={item.previewUrl} className="attachment-thumb-card">
+                <img src={item.previewUrl} alt={`Attachment preview ${idx + 1}`} />
+                <button
+                  type="button"
+                  className="attachment-remove"
+                  onClick={() => removeAttachment(idx)}
+                  aria-label={`Remove photo ${idx + 1}`}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {uploadWarning && <p className="preview-notice">{uploadWarning}</p>}
 
       {previewFailed && (
         <p className="preview-notice">
@@ -481,15 +702,21 @@ export default function SubmissionForm({ onSubmitted }) {
       {receipt && (
         <TokenReceipt
           token={receipt.token}
+          title={receipt.title}
+          submissionType={receipt.submissionType}
           wasAnonymous={receipt.wasAnonymous}
           redacted={receipt.redacted}
           copied={copied}
           copyFailed={copyFailed}
+          downloaded={downloaded}
           onCopy={handleCopy}
+          onDownload={handleDownload}
+          onTrack={onTrackToken}
           onDismiss={() => {
             setReceipt(null);
             setCopied(false);
             setCopyFailed(false);
+            setDownloaded(false);
           }}
         />
       )}

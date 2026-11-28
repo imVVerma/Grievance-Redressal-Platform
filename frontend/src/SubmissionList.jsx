@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  attachmentUrl,
   bounceSubmission,
   fetchDepartments,
   fetchSubmissions,
@@ -288,6 +289,24 @@ export default function SubmissionList({ refreshKey, session }) {
                 {s.is_anonymous && <span>Anonymous</span>}
                 <span>{formatTimestamp(s.created_at)}</span>
               </div>
+              {s.attachments?.length > 0 && (
+                <div className="attachment-grid" aria-label="Attached photos">
+                  {s.attachments.map((att, idx) => {
+                    const src = attachmentUrl(att.url);
+                    return (
+                      <a
+                        key={att.attachment_id}
+                        href={src}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="attachment-item"
+                      >
+                        <img src={src} alt={`Evidence ${idx + 1}`} loading="lazy" />
+                      </a>
+                    );
+                  })}
+                </div>
+              )}
 
               {/* Only the immediate next status is ever offered, and a closed
                   submission gets no action at all. canAdvanceStatus applies the

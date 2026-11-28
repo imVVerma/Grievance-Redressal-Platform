@@ -240,3 +240,16 @@ CREATE TABLE IF NOT EXISTS identity_map (
 `);
 
 module.exports = db;
+
+// --- Attachments (photo evidence, stripped of EXIF/metadata) ----------------
+db.exec(`
+CREATE TABLE IF NOT EXISTS submission_attachments (
+    attachment_id   INTEGER PRIMARY KEY AUTOINCREMENT,
+    submission_id   INTEGER NOT NULL,
+    stored_name     TEXT NOT NULL UNIQUE,
+    mime_type       TEXT NOT NULL CHECK (mime_type IN ('image/jpeg', 'image/png', 'image/webp')),
+    size_bytes      INTEGER NOT NULL,
+    created_at      DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (submission_id) REFERENCES submissions(submission_id) ON DELETE CASCADE
+);
+`);
