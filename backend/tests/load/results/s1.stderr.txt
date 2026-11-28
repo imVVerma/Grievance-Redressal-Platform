@@ -1,0 +1,15 @@
+  done: signed-out / 100 -> 1366 r/s, p95 73.0 ms, 45 rows
+  done: hostel staff / 100 -> 1961 r/s, p95 39.0 ms, 20 rows
+  done: triage / 100 -> 1020 r/s, p95 65.0 ms, 85 rows
+  done: admin / 100 -> 1015 r/s, p95 70.0 ms, 85 rows
+  done: signed-out / 5000 -> 53 r/s, p95 1332.0 ms, 2093 rows
+  done: hostel staff / 5000 -> 107 r/s, p95 571.0 ms, 1071 rows
+  done: triage / 5000 -> 30 r/s, p95 1748.0 ms, 4173 rows
+  done: admin / 5000 -> 29 r/s, p95 2187.0 ms, 4173 rows
+(node:2366) TimeoutNegativeWarning: -232 is a negative number.
+Timeout duration was set to 1.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  done: signed-out / 50000 -> 4 r/s, p95 9531.0 ms, 20651 rows
+  done: hostel staff / 50000 -> 8 r/s, p95 6590.0 ms, 10512 rows
+  done: triage / 50000 -> 0 r/s, p95 0.0 ms, 41661 rows
+  done: admin / 50000 -> 0 r/s, p95 0.0 ms, 41661 rows

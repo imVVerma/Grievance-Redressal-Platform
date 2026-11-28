@@ -53,6 +53,24 @@ const STAFF = [
     department: 'Hostel Maintenance',
     password: 'hostel-staff-demo',
   },
+  // A department_staff account per department, not one overall. The scoping rule
+  // in server.js is `department_id = ?`, so a reviewer cannot actually tell that
+  // two departments are isolated from each other unless there is a second
+  // department to log in as.
+  {
+    name: 'Mess Committee Staff',
+    email: 'staff.mess@uni.edu',
+    role: DEPARTMENT_STAFF,
+    department: 'Mess Committee',
+    password: 'mess-staff-demo',
+  },
+  {
+    name: 'Academic Office Staff',
+    email: 'staff.academic@uni.edu',
+    role: DEPARTMENT_STAFF,
+    department: 'Academic Office',
+    password: 'academic-staff-demo',
+  },
   {
     name: 'Triage Officer',
     email: 'triage@uni.edu',

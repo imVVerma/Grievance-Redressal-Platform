@@ -1,0 +1,9 @@
+SCENARIO 3 — MIXED 90% GET / 10% POST
+50 connections, 60s, 5000 seeded tickets
+
+conns  req/s  p50       p95        p99        reqs  bytes/s   err%   RSS peak
+-----  -----  --------  ---------  ---------  ----  --------  -----  --------
+50     57     849.0 ms  1159.0 ms  1211.0 ms  3391  43.12 MB  0.00%  247.8 MB
+
+Compare p50/p95 against Scenario 1 (pure read) at the same size: the
+delta is the cost of a 10% write share on the read path.

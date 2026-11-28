@@ -3,8 +3,8 @@ import { createSubmission, fetchCategories, fetchDepartments, previewRedaction }
 
 // The default audience for each kind of grievance. Mirrors
 // DEFAULT_VISIBILITY_BY_TYPE on the server, which is what actually decides the
-// stored value — this only sets which way the checkbox starts, so the form and
-// the server cannot disagree about what a Service request defaults to.
+// stored value — this only sets which way the radio starts, so the form and the
+// server cannot disagree about what a Service request defaults to.
 const DEFAULT_VISIBILITY_BY_TYPE = {
   request: "private",
   complaint: "public",
@@ -17,7 +17,11 @@ const initialForm = {
   category_id: "",
   department_id: "",
   location: "",
-  is_anonymous: false,
+  // Every grievance is anonymous by construction: the form never collects a
+  // name or email, so identity is structurally absent rather than optionally
+  // withheld. The flag is sent explicitly so the server's rounding/privacy
+  // rules are locked in instead of relying on their default.
+  is_anonymous: true,
   visibility: DEFAULT_VISIBILITY_BY_TYPE.request,
 };
 
@@ -103,9 +107,25 @@ export function TokenReceipt({ token, wasAnonymous, copied, copyFailed, redacted
   );
 }
 
+const TYPE_DESCRIPTIONS = {
+  request: "Something needs fixing or doing — e.g. a leaking tap, broken light or cleaning.",
+  complaint: "A problem with a service, rule or behaviour, or something affecting many people.",
+};
+
+const VISIBILITY_LABELS = {
+  private: "Only me or my room",
+  public: "A shared space or many people",
+};
+
+const VISIBILITY_HINTS = {
+  private: "Only the department handling it — plus the staff who triage it — will see this.",
+  public: "Anyone can see this on the submissions list, without needing a code.",
+};
+
 export default function SubmissionForm({ onSubmitted }) {
   const [form, setForm] = useState(initialForm);
   const [submitting, setSubmitting] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [error, setError] = useState(null);
   // The receipt stays on screen until dismissed or replaced by a new submission.
   // It is the only handle the submitter ever gets, so it is never auto-hidden.
@@ -115,7 +135,9 @@ export default function SubmissionForm({ onSubmitted }) {
   // Set only when the server says it would mask something. While it is held,
   // nothing has been submitted — the user still has the final say.
   const [preview, setPreview] = useState(null);
-  const [checking, setChecking] = useState(false);
+  // Held when the name-check call fails: submission proceeds anyway, and names
+  // are still masked on the server at save time. A short notice explains that.
+  const [previewFailed, setPreviewFailed] = useState(false);
   // Department and category options, from GET /departments and GET /categories.
   // These used to be hardcoded arrays in this file, which meant adding a
   // department was a code change and the form could disagree with the database.
@@ -181,7 +203,7 @@ export default function SubmissionForm({ onSubmitted }) {
       const next = { ...prev, [field]: value };
       if (field === "submission_type") {
         // Visibility follows the type, in the same place the category is
-        // re-validated, so switching type can never leave the checkbox showing
+        // re-validated, so switching type can never leave the radio showing
         // the answer for the other kind. Deliberately not sticky: a stale
         // private/public choice carried across a type change is a silent
         // surprise, and the submitter can always override again afterwards.
@@ -211,7 +233,7 @@ export default function SubmissionForm({ onSubmitted }) {
     }
   }
 
-  async function sendToServer(title, description) {
+  async function doSubmit(title, description) {
     try {
       const created = await createSubmission({
         ...form,
@@ -232,6 +254,9 @@ export default function SubmissionForm({ onSubmitted }) {
       setCopyFailed(false);
       setForm(initialForm);
       setPreview(null);
+      // previewFailed is intentionally NOT cleared here: the notice stays while
+      // the receipt is on screen so the submitter sees why masking still applied.
+      // It is cleared again at the start of the next attempt.
       onSubmitted?.();
     } catch {
       setError("Could not submit right now. Try again.");
@@ -241,9 +266,19 @@ export default function SubmissionForm({ onSubmitted }) {
   async function handleSubmit(e) {
     e.preventDefault();
     setError(null);
+    setPreview(null);
+    setPreviewFailed(false);
 
     if (!form.title.trim() || !form.description.trim()) {
       setError("Title and description are required.");
+      return;
+    }
+
+    // Only service requests describe a physical place to go fix something, so
+    // they need a location; complaints are about an experience or rule and may
+    // not have one.
+    if (form.submission_type === "request" && !form.location.trim()) {
+      setError("Location is required for a service request.");
       return;
     }
 
@@ -263,9 +298,15 @@ export default function SubmissionForm({ onSubmitted }) {
       // Nothing flagged, so there is nothing to confirm — submit as typed.
       setChecking(false);
       setSubmitting(true);
-      await sendToServer(form.title, form.description);
+      await doSubmit(form.title, form.description);
     } catch {
-      setError("Could not check your text for names right now. Try again.");
+      // The name-check call failed (it is a courtesy, never a safety net), so
+      // fall back to submitting the text as typed. The server re-redacts on
+      // the way in regardless, so masking still happens at save time.
+      setPreviewFailed(true);
+      setChecking(false);
+      setSubmitting(true);
+      await doSubmit(form.title, form.description);
     } finally {
       setChecking(false);
       setSubmitting(false);
@@ -275,7 +316,7 @@ export default function SubmissionForm({ onSubmitted }) {
   function confirmRedacted() {
     if (!preview) return;
     setSubmitting(true);
-    sendToServer(preview.redactedTitle, preview.redactedDescription).finally(() =>
+    doSubmit(preview.redactedTitle, preview.redactedDescription).finally(() =>
       setSubmitting(false)
     );
   }
@@ -293,7 +334,7 @@ export default function SubmissionForm({ onSubmitted }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="submission-form">
+    <form onSubmit={handleSubmit} className="submission-form" data-testid="submission-form">
       <div className="field-row">
         <label>
           <input
@@ -317,13 +358,15 @@ export default function SubmissionForm({ onSubmitted }) {
         </label>
       </div>
 
+      <p className="form-hint">{TYPE_DESCRIPTIONS[form.submission_type]}</p>
+
       <label className="field">
         Title
         <input
           type="text"
           value={form.title}
           onChange={(e) => update("title", e.target.value)}
-          placeholder="e.g. Leaking tap in Room 214"
+          placeholder="A short summary of the issue"
         />
       </label>
 
@@ -343,9 +386,12 @@ export default function SubmissionForm({ onSubmitted }) {
           type="text"
           value={form.location}
           onChange={(e) => update("location", e.target.value)}
-          placeholder="e.g. Hostel A, Room 214"
+          placeholder={form.submission_type === "request" ? "e.g. Hostel A, Room 214" : "e.g. Main dining hall"}
         />
       </label>
+      {form.submission_type === "request" && !form.location.trim() && !error && (
+        <p className="form-hint">Required to route a service request to the right team.</p>
+      )}
 
       <label className="field">
         Category
@@ -382,29 +428,40 @@ export default function SubmissionForm({ onSubmitted }) {
 
       {optionsError && <p className="form-hint">{optionsError}</p>}
 
-      <label className="checkbox-field">
-        <input
-          type="checkbox"
-          checked={form.is_anonymous}
-          onChange={(e) => update("is_anonymous", e.target.checked)}
-        />
-        <span>Submit Anonymously</span>
-      </label>
+      <fieldset className="visibility-choice">
+        <legend>Who does this affect?</legend>
+        <div className="field-row">
+          <label>
+            <input
+              type="radio"
+              name="visibility"
+              value="private"
+              checked={form.visibility === "private"}
+              onChange={() => update("visibility", "private")}
+            />
+            {VISIBILITY_LABELS.private}
+          </label>
+          <label>
+            <input
+              type="radio"
+              name="visibility"
+              value="public"
+              checked={form.visibility === "public"}
+              onChange={() => update("visibility", "public")}
+            />
+            {VISIBILITY_LABELS.public}
+          </label>
+        </div>
+      </fieldset>
+      <p className="form-hint">{VISIBILITY_HINTS[form.visibility]}</p>
 
-      <label className="checkbox-field">
-        <input
-          type="checkbox"
-          checked={form.visibility === "public"}
-          onChange={(e) => update("visibility", e.target.checked ? "public" : "private")}
-        />
-        <span>Show on public feed</span>
-      </label>
-      <p className="form-hint">
-        {form.visibility === "public"
-          ? "Anyone can see this on the submissions list, without needing a code."
-          : "Only the department handling it — plus the staff who triage it — will see this."}
-        {!form.is_anonymous && " Your name is not shown either way."}
-      </p>
+      {previewFailed && (
+        <p className="preview-notice">
+          Names are masked automatically when saved. The name-check could not be
+          previewed right now, but your text is still scanned server-side before
+          it is stored.
+        </p>
+      )}
 
       {error && <p className="form-error">{error}</p>}
 

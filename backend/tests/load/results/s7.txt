@@ -1,0 +1,45 @@
+SCENARIO 7 — DATABASE: JOURNAL MODE, INDEXES, QUERY PLANS
+
+setting              value                                                                                                                                                                             
+-------------------  ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+row count            50005                                                                                                                                                                             
+database file        29.8 MB                                                                                                                                                                           
+journal_mode         delete                                                                                                                                                                            
+page_size            4096                                                                                                                                                                              
+synchronous          2                                                                                                                                                                                 
+submissions columns  submission_id, submission_type, title, description, category_id, department_id, submitted_by, status, location, is_anonymous, created_at, updated_at, submission_token, visibility
+
+Indexes present:
+table         index                             definition                                                              
+------------  --------------------------------  ------------------------------------------------------------------------
+departments   sqlite_autoindex_departments_1    (autoindex)                                                             
+identity_map  sqlite_autoindex_identity_map_1   (autoindex)                                                             
+submissions   idx_submissions_submission_token  CREATE UNIQUE INDEX idx_submissions_submission_token
+  ON submissions(su
+users         sqlite_autoindex_users_1          (autoindex)                                                             
+
+Any index usable for the listing (created_at / visibility / department_id)? NO
+
+EXPLAIN QUERY PLAN for GET /submissions, per role:
+  signed out  WHERE visibility = 'public' AND status != 'closed'
+      SCAN submissions
+      USE TEMP B-TREE FOR ORDER BY
+
+  department_staff  WHERE department_id = ? AND status != 'closed'
+      SCAN submissions
+      USE TEMP B-TREE FOR ORDER BY
+
+  triage  WHERE status != 'closed'
+      SCAN submissions
+      USE TEMP B-TREE FOR ORDER BY
+
+  admin  WHERE status != 'closed'
+      SCAN submissions
+      USE TEMP B-TREE FOR ORDER BY
+
+role              rows returned  query time
+----------------  -------------  ----------
+signed out        20651          30.0 ms   
+department_staff  10512          13.1 ms   
+triage            41661          44.0 ms   
+admin             41661          42.0 ms   

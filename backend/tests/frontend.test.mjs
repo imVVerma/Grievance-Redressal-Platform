@@ -142,10 +142,9 @@ export default async function run(t) {
       host,
       byLabel,
       field,
-      typeRadio: (type) => field(`type-${type}`),
-      anonymous: () => byLabel('Submit Anonymously')?.querySelector('input'),
-      visibility: () => byLabel('Show on public feed')?.querySelector('input'),
-      // Radios here are controlled by onChange, and React drives a radio's
+      visibilityRadio: (value) => host.querySelector(`input[name="visibility"][value="${value}"]`),
+      typeRadio: (type) => host.querySelector(`input[name="submission_type"][value="${type}"]`),
+      // Radios are controlled by onChange, and React drives a radio's
       // onChange from a click, so `.click()` is the real interaction.
       async pickType(type) {
         const radio = [...host.querySelectorAll('input[name="submission_type"]')]
@@ -159,6 +158,12 @@ export default async function run(t) {
         await act(async () => { input.click(); });
         await act(async () => { await sleep(120); });
         return input.checked !== before;
+      },
+      async clickRadio(el) {
+        const before = el.checked;
+        await act(async () => { el.click(); });
+        await act(async () => { await sleep(120); });
+        return el.checked !== before;
       },
       // The title and description inputs carry no `name`, and React controls
       // their value, so they are found by label text. The value is set through
@@ -237,6 +242,14 @@ export default async function run(t) {
       // while React never re-renders, which is why the first version of this
       // helper passed a state assertion and still fetched nothing.
       async clickCheckbox(el) {
+        const before = el.checked;
+        await act(async () => { el.click(); });
+        await act(async () => { await sleep(300); });
+        return el.checked !== before;
+      },
+      // Radios (and checkboxes) are driven through React's click → onChange,
+      // mirroring the checkbox helper above.
+      async clickRadio(el) {
         const before = el.checked;
         await act(async () => { el.click(); });
         await act(async () => { await sleep(300); });
@@ -404,55 +417,68 @@ export default async function run(t) {
       await v.unmount();
     }
 
-    // --- the form's visibility checkbox ------------------------------------
-    t.section('the Show on public feed checkbox follows the submission type');
+    // --- the form's visibility radio --------------------------------------
+    t.section('the visibility radio follows the submission type');
 
     {
       const f = await renderForm();
-      const vis = f.visibility();
-      t.ok('the checkbox exists', !!vis);
-      t.ok('it starts unchecked for the default Service request', vis?.checked === false, vis?.checked);
-      t.ok('and the hint explains that it is not public',
-        f.byLabel('Show on public feed')?.parentElement?.textContent.includes('Only the department')
-        || f.host.textContent.includes('Only the department'),
-        f.host.textContent.slice(0, 200));
+      const privateRadio = f.visibilityRadio('private');
+      const publicRadio = f.visibilityRadio('public');
+      t.ok('the private radio exists', !!privateRadio);
+      t.ok('the public radio exists', !!publicRadio);
+      // Regression guard: a radio can exist and be operable while its label has
+      // no text, which renders as an empty segment the user cannot read or
+      // choose. Asserting the label TEXT is the only thing that catches it.
+      t.ok('the private option has a readable label',
+        privateRadio?.closest('label')?.textContent.includes('Only me or my room'),
+        privateRadio?.closest('label')?.textContent);
+      t.ok('the public option has a readable label',
+        publicRadio?.closest('label')?.textContent.includes('A shared space or many people'),
+        publicRadio?.closest('label')?.textContent);
+      // Both options must be in the accessibility tree together, never one
+      // rendered as a bare control.
+      t.ok('both visibility options are rendered as options',
+        f.host.querySelectorAll('fieldset.visibility-choice input[type="radio"]').length === 2,
+        f.host.querySelectorAll('fieldset.visibility-choice input[type="radio"]').length);
+      // Defaults: a service request starts private, a complaint starts public.
+      t.ok('the default request is private', privateRadio?.checked === true,
+        `private=${privateRadio?.checked} public=${publicRadio?.checked}`);
+      t.ok('and the hint explains the private audience',
+        f.host.textContent.includes('Only the department'), f.host.textContent.slice(0, 200));
 
       await f.pickType('complaint');
-      t.ok('switching to a complaint pre-checks it', vis.checked === true, vis.checked);
+      t.ok('switching to a complaint pre-selects public', publicRadio?.checked === true,
+        `private=${privateRadio?.checked} public=${publicRadio?.checked}`);
       t.ok('and the hint now says it is public', f.host.textContent.includes('Anyone can see this'));
 
       await f.pickType('request');
-      t.ok('switching back to a request unchecks it', vis.checked === false, vis.checked);
+      t.ok('switching back to a request re-selects private', privateRadio?.checked === true);
       await f.unmount();
     }
 
-    t.section('the visibility checkbox is overridable either way');
+    t.section('the visibility radio is overridable either way');
 
     {
       const f = await renderForm();
-      // A complaint defaults to public, so unchecking is the override direction.
+      // A complaint defaults to public, so selecting private is the override.
       await f.pickType('complaint');
-      t.ok('clicking a pre-checked box unchecks it', await f.clickCheckbox(f.visibility()));
-      t.ok('it is now unchecked', f.visibility().checked === false);
-      // And a request defaults to private, so checking is the override.
+      await f.clickRadio(f.visibilityRadio('private'));
+      t.ok('forcing private on a complaint selects the private radio',
+        f.visibilityRadio('private')?.checked === true
+        && f.visibilityRadio('public')?.checked === false);
+      // And a request defaults to private, so selecting public is the override.
       await f.pickType('request');
-      t.ok('clicking an unchecked box checks it', await f.clickCheckbox(f.visibility()));
-      t.ok('it is now checked', f.visibility().checked === true);
+      await f.clickRadio(f.visibilityRadio('public'));
+      t.ok('forcing public on a request selects the public radio',
+        f.visibilityRadio('public')?.checked === true
+        && f.visibilityRadio('private')?.checked === false);
       await f.unmount();
     }
 
-    t.section('the anonymity checkbox still works alongside it');
-
-    {
-      const f = await renderForm();
-      const anon = f.anonymous();
-      t.ok('the anonymity checkbox is still there', !!anon);
-      t.ok('it starts unchecked', anon.checked === false);
-      await f.clickCheckbox(anon);
-      t.ok('it toggles independently of the visibility box', anon.checked === true && f.visibility().checked === false,
-        `anon=${anon.checked} visibility=${f.visibility().checked}`);
-      await f.unmount();
-    }
+    // There is no longer an anonymity control: every submission is anonymous by
+    // construction, so the old "toggles independently" assertion no longer
+    // applies. Anonymity is instead asserted by the server suite
+    // (regression/visibility).
 
     t.section('the chosen visibility is what actually gets submitted');
 
@@ -461,8 +487,7 @@ export default async function run(t) {
       // carried rather than the value of some local mirror of it.
       const f = await renderForm();
       await f.pickType('complaint');
-      t.ok('starts public for a complaint', f.visibility().checked === true);
-      await f.clickCheckbox(f.visibility());
+      await f.clickRadio(f.visibilityRadio('private'));
       await f.fillText('Title', T('FormPrivateComplaint'));
       await f.fillText('Description', 'filed through the real form, forced private');
       await f.submit();
@@ -475,10 +500,10 @@ export default async function run(t) {
     {
       const f = await renderForm();
       await f.pickType('request');
-      t.ok('starts private for a request', f.visibility().checked === false);
-      await f.clickCheckbox(f.visibility());
+      await f.clickRadio(f.visibilityRadio('public'));
       await f.fillText('Title', T('FormPublicRequest'));
       await f.fillText('Description', 'filed through the real form, forced public');
+      await f.fillText('Location (Building/Room)', 'Hall 3, Room 12');
       await f.submit();
       const created = await rowByTitle(f, T('FormPublicRequest'));
       t.ok('a forced-public request was created', created !== null, f.receipt().slice(0, 160));
@@ -492,10 +517,70 @@ export default async function run(t) {
       await f.pickType('request');
       await f.fillText('Title', T('FormPlainRequest'));
       await f.fillText('Description', 'filed through the real form, untouched');
+      await f.fillText('Location (Building/Room)', 'Hall 3, Room 9');
       await f.submit();
       const created = await rowByTitle(f, T('FormPlainRequest'));
       t.ok('an untouched request was created', created !== null, f.receipt().slice(0, 160));
-      t.ok('and defaulted to private', created?.visibility === 'private', created?.visibility);
+      t.ok('and it defaulted to private', created?.visibility === 'private', created?.visibility);
+      await f.unmount();
+    }
+
+    t.section('location is required for a service request');
+
+    {
+      const f = await renderForm();
+      await f.pickType('request');
+      await f.fillText('Title', T('FormNoLocation'));
+      await f.fillText('Description', 'request filed with no location');
+      await f.submit();
+      t.ok('no receipt was shown without a location', !f.receipt().includes(T('FormNoLocation')));
+      t.ok('an error names the missing field', f.host.textContent.includes('Location is required for a service request.'),
+        f.host.textContent.slice(0, 200));
+      await f.unmount();
+    }
+
+    t.section('a complaint can be filed without a location');
+
+    {
+      const f = await renderForm();
+      await f.pickType('complaint');
+      await f.fillText('Title', T('FormComplaintNoLoc'));
+      await f.fillText('Description', 'complaint filed with no location');
+      await f.submit();
+      const created = await rowByTitle(f, T('FormComplaintNoLoc'));
+      t.ok('a locationless complaint was created', created !== null, f.receipt().slice(0, 160));
+      await f.unmount();
+    }
+
+    t.section('submits anyway when the name-check preview fails');
+
+    {
+      const f = await renderForm();
+      await f.pickType('request');
+      await f.fillText('Title', T('FormPreviewFail'));
+      await f.fillText('Description', 'filed while the redact-preview endpoint was unreachable');
+      await f.fillText('Location (Building/Room)', 'Hall 3, Room 5');
+
+      // Force the redact-preview call to fail so the form's fallback path is
+      // exercised: it should still submit, and should show the masking notice.
+      const origFetch = global.fetch;
+      global.fetch = (input, init) => {
+        let url = typeof input === 'string' ? input : (input instanceof URL ? input.href : input.url);
+        if (url.endsWith('/submissions/redact-preview')) return new Response(null, { status: 500, statusText: 'Internal' });
+        return origFetch(input, init);
+      };
+      try {
+        await f.submit();
+      } finally {
+        global.fetch = origFetch;
+      }
+
+      const body = f.host.textContent;
+      t.ok('the masking notice was shown', body.includes('masked automatically'), 'notice missing');
+      const created = await rowByTitle(f, T('FormPreviewFail'));
+      t.ok('the submission still went through', created !== null, f.receipt().slice(0, 160));
+      t.ok('and the server stored it as anonymous', created?.is_anonymous === 1 || created?.is_anonymous === true,
+        `is_anonymous=${created?.is_anonymous}`);
       await f.unmount();
     }
 

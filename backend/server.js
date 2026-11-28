@@ -122,12 +122,17 @@ const DEFAULT_VISIBILITY_BY_TYPE = {
 // all; an unrecognised role falls through to the anonymous rule below.
 //
 //  * no session / unrecognised role -> public rows only
-//  * department_staff -> every public row, plus the private rows of their own
-//    department. Their department is a bound parameter, not literal text.
-//  * triage -> every public row, plus every unassigned row (department_id IS
-//    NULL), which is the routing queue and needs to see a private submission
-//    in order to route it. A row that already sits with a department is not
-//    theirs, so its privacy still applies.
+//  * department_staff -> only the rows their own department owns, public or
+//    private. Their department is a bound parameter, not literal text. Another
+//    department's public row is deliberately NOT widened in: seeing every
+//    public complaint is the anonymous view's job, not a staff privilege, and
+//    scoping a staff member to their own queue is what stops a hostel
+//    administrator reading a student's mess or academic paperwork.
+//  * triage -> no filter at all: every row, every department, assigned or not,
+//    public or private. Triage owns routing, so an unrouted private
+//    submission has to be visible to be routed. What triage may DO with a row
+//    is still gated separately on /reassign (unassigned only) — visibility and
+//    authority are different questions and are answered by different code.
 //  * council / admin -> no visibility filter at all.
 const VISIBILITY_SCOPE_SQL = {
   // The anonymous default, and the fallback for any role missing from this
@@ -135,9 +140,8 @@ const VISIBILITY_SCOPE_SQL = {
   // answer: looking up an unknown role and getting nothing must not become
   // "no filter at all".
   none: "visibility = 'public'",
-  department_staff:
-    "(visibility = 'public' OR (visibility = 'private' AND department_id = ?))",
-  triage: "(visibility = 'public' OR department_id IS NULL)",
+  department_staff: "department_id = ?",
+  triage: null,
   // null means "this role sees every row regardless of visibility", which is a
   // different thing from a missing entry and is handled as such below.
   council: null,
@@ -196,8 +200,9 @@ app.get('/submissions', (req, res) => {
 
     // A department_staff account with no department_id gets `department_id = ?`
     // bound to NULL, which SQLite compares as NULL and never as true. Such an
-    // account therefore sees public rows only — the intended outcome, arrived at
-    // by failing closed rather than by special-casing it.
+    // account therefore sees nothing at all — an unassigned staff account has
+    // no queue of its own, so showing it the whole campus would be worse than
+    // showing it nothing. Same failing-closed outcome, no special case.
     const submissions = db
       .prepare(
         `SELECT ${SUBMISSION_PUBLIC_COLUMNS} FROM submissions${where}

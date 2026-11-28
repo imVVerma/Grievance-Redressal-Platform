@@ -1,0 +1,17 @@
+SCENARIO 2 — WRITE LOAD: POST /submissions
+30s per level, seeded with 500 tickets
+
+conns  writes/s  p50        p95        p99        reqs  err%   RSS peak
+-----  --------  ---------  ---------  ---------  ----  -----  --------
+10     87        102.0 ms   213.0 ms   240.0 ms   2617  0.00%  177.6 MB
+50     89        520.0 ms   862.0 ms   1019.0 ms  2655  0.00%  252.9 MB
+200    97        2031.0 ms  2265.0 ms  2275.0 ms  2908  0.00%  262.7 MB
+
+Does the name-masking step slow concurrent GET requests?
+   10 writers -> GET after burst   135.9 ms, GET after 1.5s idle 31.2 ms
+   50 writers -> GET after burst   560.8 ms, GET after 1.5s idle 39.7 ms
+  200 writers -> GET after burst  2113.9 ms, GET after 1.5s idle 97.5 ms
+
+Rows visible after the run: 4474 (seed 500 + writes).
+Redaction (compromise) and the SQLite write both run synchronously on the
+server's single event loop, so write bursts and reads contend directly.

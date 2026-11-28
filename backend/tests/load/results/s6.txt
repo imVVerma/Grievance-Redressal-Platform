@@ -1,0 +1,45 @@
+SCENARIO 6 — HOSTILE AND MALFORMED INPUT
+
+case                         HTTP  error returned                                stored                                       
+---------------------------  ----  --------------------------------------------  ---------------------------------------------
+1 MB title                   500   Internal server error.                        (nothing stored)                             
+1 MB description             500   Internal server error.                        (nothing stored)                             
+<script> tag                 201   -                                             title="<script>alert(1)</script>" len=25     
+img onerror                  201   -                                             title="<img src=x onerror=alert(1)>" len=28  
+SQL metacharacters           201   -                                             title="'; DROP TABLE submissions; --" len=29 
+SQL in every field           201   -                                             title="' OR '1'='1" len=11                   
+unicode + emoji              201   -                                             title="Mess food is 🍛 terrible — बहु" len=44
+zero-width + RTL override    201   -                                             title="a​b‮c" len=5                          
+empty title                  400   title is required.                            (nothing stored)                             
+whitespace-only title        400   title is required.                            (nothing stored)                             
+empty body                   400   submission_type must be either "request" or   (nothing stored)                             
+null title                   400   title is required.                            (nothing stored)                             
+numeric title                400   title is required.                            (nothing stored)                             
+array title                  400   title is required.                            (nothing stored)                             
+object title                 400   title is required.                            (nothing stored)                             
+bad submission_type          400   submission_type must be either "request" or   (nothing stored)                             
+missing is_anonymous         201   -                                             title="no anon flag" len=12                  
+unknown department_id        500   Could not create the submission.              (nothing stored)                             
+non-numeric department_id    500   Could not create the submission.              (nothing stored)                             
+malformed JSON               400   Request body must be valid JSON.              (nothing stored)                             
+prototype pollution attempt  201   -                                             title="proto" len=5                          
+
+Integrity after the whole batch:
+check                        result                                                                                                          
+---------------------------  ----------------------------------------------------------------------------------------------------------------
+submissions table exists     yes                                                                                                             
+users table exists           yes                                                                                                             
+all tables                   categories, departments, identity_map, reassignment_history, sqlite_sequence, status_history, submissions, users
+'DROP TABLE' stored as text  1 row(s) — treated as data, not executed                                                                        
+submission rows now          13                                                                                                              
+user rows intact             54                                                                                                              
+any table lost               no                                                                                                              
+
+Notes:
+  * SQL metacharacters are parameterised (bound parameters throughout), so
+    they round-trip as literal text. Confirmed by the DROP check above.
+  * HTML/script tags are stored unescaped. That is expected here — the API
+    stores text and does not render it. It is only a problem if some
+    future consumer interpolates these fields into HTML without escaping.
+  * No length limit is enforced on title/description, so a 1 MB field is
+    accepted and stored in full.

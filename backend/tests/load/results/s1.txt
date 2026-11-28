@@ -1,0 +1,21 @@
+SCENARIO 1 — READ LOAD: GET /submissions
+50 connections, 30s per cell
+
+role          rows   conns  req/s  p50        p95        p99         payload   n rows  err%    RSS peak 
+------------  -----  -----  -----  ---------  ---------  ----------  --------  ------  ------  ---------
+signed-out    100    50     1366   32.0 ms    73.0 ms    149.0 ms    18.3 KB   45      0.00%   261.5 MB 
+hostel staff  100    50     1961   24.0 ms    39.0 ms    53.0 ms     8.0 KB    20      0.00%   282.2 MB 
+triage        100    50     1020   47.0 ms    65.0 ms    74.0 ms     34.6 KB   85      0.00%   283.9 MB 
+admin         100    50     1015   47.0 ms    70.0 ms    78.0 ms     34.6 KB   85      0.00%   283.9 MB 
+signed-out    5000   50     53     867.0 ms   1332.0 ms  1371.0 ms   868.0 KB  2093    0.00%   238.9 MB 
+hostel staff  5000   50     107    451.0 ms   571.0 ms   573.0 ms    441.2 KB  1071    0.00%   256.7 MB 
+triage        5000   50     30     1598.0 ms  1748.0 ms  1748.0 ms   1.68 MB   4173    0.00%   383.9 MB 
+admin         5000   50     29     1724.0 ms  2187.0 ms  2193.0 ms   1.68 MB   4173    0.00%   383.9 MB 
+signed-out    50000  50     4      5660.0 ms  9531.0 ms  10246.0 ms  8.39 MB   20651   78.74%  736.3 MB 
+hostel staff  50000  50     8      4733.0 ms  6590.0 ms  6932.0 ms   4.24 MB   10512   0.00%   736.3 MB 
+triage        50000  50     0      0.0 ms     0.0 ms     0.0 ms      16.85 MB  41661   0.00%   1306.8 MB
+admin         50000  50     0      0.0 ms     0.0 ms     0.0 ms      16.85 MB  41661   0.00%   1306.8 MB
+
+Paginated? No. GET /submissions takes no limit/offset/page parameter and
+always returns the entire scoped set as one JSON array in a single
+response. The payload column above is the whole response body.

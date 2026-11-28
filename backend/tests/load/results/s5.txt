@@ -1,0 +1,28 @@
+SCENARIO 5 — AUTHENTICATION UNDER ABUSE
+
+5a. 200 rapid failed logins on admin@uni.edu
+check                         value                                 
+----------------------------  --------------------------------------
+status codes                  401x200                               
+wall clock                    11185 ms (17.9 attempts/s)            
+median attempt                54.7 ms                               
+p95 attempt                   61.1 ms                               
+slowest attempt               138.8 ms                              
+throttling observed           NO — no rate limit, no 429, no lockout
+correct password after burst  still works (no lockout)              
+server RSS after failures     102.3 MB                              
+
+5b. 5000 sessions
+check                                 value                    
+------------------------------------  -------------------------
+sessions created                      5000 (0 failed)          
+wall clock                            303474 ms (16 sessions/s)
+sampled sessions still authenticated  50/50                    
+RSS before                            102.3 MB                 
+RSS after                             114.5 MB                 
+growth                                12.2 MB                  
+growth per session                    2.5 KB                   
+peak RSS observed                     114.4 MB                 
+
+Session store is express-session MemoryStore: per-process, unbounded, and
+lost on restart. Nothing here caps how many can exist.

@@ -1,0 +1,25 @@
+SCENARIO 4 — 20 SIMULTANEOUS PATCH /status ON ONE TICKET
+
+check                   expected                   actual                   
+----------------------  -------------------------  -------------------------
+200 responses           1                          1                        
+non-200 responses       19                         19                       
+status codes            1x200 + rest refused       200x1, 400x19            
+status before           submitted                  submitted                
+status after            acknowledged               acknowledged             
+history rows before     1 (opening only)           1                        
+history rows after      2 (opening + one step)     2                        
+history chain           submitted -> acknowledged  submitted -> acknowledged
+duplicate history rows  0                          0                        
+wall clock for all 20   -                          76 ms                    
+
+Refusal message: Submission 16 is already "acknowledged".
+
+Second race — 20 attempts to skip submitted -> resolved:
+check               expected               actual   
+------------------  ---------------------  ---------
+200 responses       0                      0        
+status after        submitted (unchanged)  submitted
+history rows after  1 (opening only)       1        
+
+VERDICT: PASS — exactly one winner, history consistent, no double-advance

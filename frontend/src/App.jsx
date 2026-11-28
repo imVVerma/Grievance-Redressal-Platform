@@ -17,8 +17,28 @@ import "./App.css";
 // typed or bookmarked, and deliberately absent from the navigation.
 const STAFF_LOGIN_PATH = "/staff/login";
 
+// Normalises a pathname for comparison: trailing slashes are dropped, a bare
+// /staff is folded onto /staff/login, and letter case is ignored.
+//
+// The case-insensitivity is the whole point of a separate normaliser rather than
+// an inline compare: the server is case-sensitive about filesystem paths but not
+// about this one, and a person typing /Staff/Login or following a link with a
+// trailing slash should land on the sign-in page rather than silently get the
+// student app with no explanation. `/staff` redirects to the login page because
+// "staff area, please" is the natural thing to type and there is nothing else
+// behind it.
 function isStaffLoginPath(pathname) {
-  return pathname === STAFF_LOGIN_PATH;
+  const normalised = String(pathname ?? "")
+    .replace(/\/+$/, "") // /staff/login/ -> /staff/login  (and bare "/" -> "")
+    .toLowerCase();
+  return normalised === "/staff/login" || normalised === "/staff";
+}
+
+// Whether the URL is already the canonical /staff/login. A trailing slash or any
+// letter case still counts as canonical for rendering, but only the exact path
+// is left alone in the address bar.
+function isCanonicalStaffLoginPath(pathname) {
+  return String(pathname ?? "") === STAFF_LOGIN_PATH;
 }
 
 // What the session looks like to the rest of the app when nobody is signed in.
@@ -132,6 +152,13 @@ export default function App() {
   // it and there is no way back into them from here. The session is still owned
   // above, so signing in here hands straight over to the main app.
   if (isStaffLoginPath(window.location.pathname)) {
+    // /staff is an alias, not a second page: canonicalise the address bar so a
+    // bookmark of the alias still lands on the real sign-in URL after a
+    // refresh. replaceState rather than assigning location so the Back button
+    // does not bounce through the alias on the way out.
+    if (!isCanonicalStaffLoginPath(window.location.pathname)) {
+      window.history.replaceState({}, "", STAFF_LOGIN_PATH);
+    }
     return (
       <div className="app">
         <StaffLogin

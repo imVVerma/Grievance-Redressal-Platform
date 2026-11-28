@@ -10,7 +10,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { get, post, patch, allJars, createSubmission, rowByToken, readDb } from './lib/harness.mjs';
+import { get, post, patch, allJars, createSubmission, rowByToken, readDb, writeDb, login, require } from './lib/harness.mjs';
 
 export default async function run(t) {
   const jars = await allJars();
@@ -24,6 +24,8 @@ export default async function run(t) {
     privateDept1: await createSubmission({ submission_type: 'request', department_id: '1' }),
     publicDept2: await createSubmission({ submission_type: 'complaint', department_id: '2' }),
     privateDept2: await createSubmission({ submission_type: 'request', department_id: '2' }),
+    publicDept3: await createSubmission({ submission_type: 'complaint', department_id: '3' }),
+    privateDept3: await createSubmission({ submission_type: 'request', department_id: '3' }),
     publicNone: await createSubmission({ submission_type: 'complaint' }),
     privateNone: await createSubmission({ submission_type: 'request' }),
     publicClosed: await createSubmission({ submission_type: 'complaint', department_id: '1' }),
@@ -37,6 +39,30 @@ export default async function run(t) {
   const ids = (rows) => rows.map((r) => r.submission_id);
   const seen = (rows, row) => ids(rows).includes(row.submission_id);
   const has = (rows) => Boolean(rows && rows.status === 200 && Array.isArray(rows.data));
+
+  /**
+   * A department_staff account with department_id NULL, signed in.
+   *
+   * Created against the test database directly because no seeded demo account
+   * has this shape, and it is the only way to assert that the scope SQL fails
+   * closed for an unassigned staff member: `department_id = ?` bound to NULL is
+   * never true in SQLite, so such an account must see nothing at all.
+   */
+  async function departmentLessStaffJar() {
+    const bcrypt = require('bcrypt');
+    const password = 'orphan-staff-demo';
+    const db = writeDb();
+    try {
+      db.prepare('DELETE FROM users WHERE email = ?').run('orphan.staff@uni.edu');
+      db.prepare(
+        `INSERT INTO users (name, email, password_hash, role, department_id)
+         VALUES (?, ?, ?, 'department_staff', NULL)`
+      ).run('Orphan Staff', 'orphan.staff@uni.edu', bcrypt.hashSync(password, 10));
+    } finally {
+      db.close();
+    }
+    return login('orphan.staff@uni.edu', password);
+  }
 
   // --- POST /submissions: defaulting and validation -------------------------
   t.section('POST /submissions defaults visibility from submission_type');
@@ -92,32 +118,62 @@ export default async function run(t) {
     }
   }
 
-  t.section('department staff see their own department and every public row');
+  t.section('department staff see only their own department');
 
   {
     const res = await get('/submissions', jars.dept);
     t.ok('their own department private row is present', seen(res.data, fixtures.privateDept1), ids(res.data).join(','));
     t.ok('their own department public row is present', seen(res.data, fixtures.publicDept1));
+    // The change from the old rule: another department's PUBLIC row is no
+    // longer widened in. Seeing the public feed is the anonymous view's job.
+    t.ok('another department public row is absent', !seen(res.data, fixtures.publicDept2), ids(res.data).join(','));
     t.ok('another department private row is absent', !seen(res.data, fixtures.privateDept2));
-    t.ok('another department public row is present', seen(res.data, fixtures.publicDept2));
-    t.ok('a public unassigned row is present', seen(res.data, fixtures.publicNone));
-    t.ok('a private unassigned row is absent', !seen(res.data, fixtures.privateNone));
+    t.ok('a third department public row is absent', !seen(res.data, fixtures.publicDept3), ids(res.data).join(','));
+    t.ok('a third department private row is absent', !seen(res.data, fixtures.privateDept3));
+    t.ok('an unassigned public row is absent', !seen(res.data, fixtures.publicNone), ids(res.data).join(','));
+    t.ok('an unassigned private row is absent', !seen(res.data, fixtures.privateNone));
     t.ok('a closed row is absent by default', !seen(res.data, fixtures.publicClosed));
+    // Stated as a rule rather than a list of ids: every row the caller got must
+    // belong to department 1, at either visibility. That holds as the fixture
+    // set grows, which a fixed id list would not.
+    const offenders = res.data.filter((r) => r.department_id !== 1);
+    t.ok('no row outside their own department is returned at all', offenders.length === 0,
+      offenders.map((r) => `${r.submission_id}/dept${r.department_id}/${r.visibility}`).join(','));
   }
 
-  t.section('triage see the routing queue and every public row');
+  t.section('a department_staff account with no department sees nothing');
+
+  {
+    // Built here rather than seeded, because no demo account has this shape:
+    // it exists precisely to prove the NULL-binding fails closed.
+    const jar = await departmentLessStaffJar();
+    const res = await get('/submissions', jar);
+    t.ok('the listing is a 200 array', has(res), res.status);
+    t.ok('it is empty, not merely filtered of private rows',
+      Array.isArray(res.data) && res.data.length === 0,
+      `${res.data?.length} rows: ${ids(res.data ?? []).join(',')}`);
+  }
+
+  t.section('triage see every department and every row');
 
   {
     const res = await get('/submissions', jars.triage);
+    // The change from the old rule: triage owns routing, so an already-routed
+    // private row is now visible to it too — visibility no longer narrows what
+    // triage can see. Its *actions* remain gated (unassigned only).
     t.ok('a public row is present', seen(res.data, fixtures.publicDept1));
-    // Unassigned is triage's queue: a private submission it cannot see is one it
-    // can never route, so department_id IS NULL is visible to it at any visibility.
+    t.ok('a private row assigned to dept 1 is present', seen(res.data, fixtures.privateDept1), ids(res.data).join(','));
+    t.ok('a private row assigned to dept 2 is present', seen(res.data, fixtures.privateDept2));
+    t.ok('a public row assigned to dept 2 is present', seen(res.data, fixtures.publicDept2));
+    t.ok('a private row assigned to dept 3 is present', seen(res.data, fixtures.privateDept3));
     t.ok('a private unassigned row is present', seen(res.data, fixtures.privateNone), ids(res.data).join(','));
     t.ok('a public unassigned row is present', seen(res.data, fixtures.publicNone));
-    t.ok('a private row already assigned to dept 1 is absent', !seen(res.data, fixtures.privateDept1));
-    t.ok('a private row already assigned to dept 2 is absent', !seen(res.data, fixtures.privateDept2));
-    t.ok('a public row assigned to dept 1 is present', seen(res.data, fixtures.publicDept1));
     t.ok('a closed row is absent by default', !seen(res.data, fixtures.publicClosed));
+    const departments = [...new Set(res.data.map((r) => r.department_id))].sort();
+    t.ok('triage spans every department including unassigned',
+      departments.includes(1) && departments.includes(2) && departments.includes(3)
+      && departments.includes(null),
+      departments.join(','));
   }
 
   t.section('council and admin see every row at any visibility');
@@ -165,9 +221,10 @@ export default async function run(t) {
       const privates = on.data.filter((r) => r.visibility === 'private');
       const offenders = privates.filter((r) => {
         if (label === 'anonymous') return true;
-        if (label === 'council' || label === 'admin') return false;
+        // council, admin and triage all see every row at any visibility.
+        if (label === 'council' || label === 'admin' || label === 'triage') return false;
+        // department_staff sees its own department only.
         if (label === 'department_staff') return r.department_id !== 1;
-        if (label === 'triage') return r.department_id !== null && r.department_id !== undefined;
         return true;
       });
       t.ok(`${label} sees no private row outside its own scope`,

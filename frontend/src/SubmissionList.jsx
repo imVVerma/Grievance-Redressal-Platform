@@ -285,7 +285,7 @@ export default function SubmissionList({ refreshKey, session }) {
               )}
               <div className="list-item-meta">
                 <span>{s.submission_type === "request" ? "Request" : "Complaint"}</span>
-                <span>{s.is_anonymous ? "🕵️ Anonymous" : "👤 Known User"}</span>
+                {s.is_anonymous && <span>Anonymous</span>}
                 <span>{formatTimestamp(s.created_at)}</span>
               </div>
 
